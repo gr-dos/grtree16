@@ -864,13 +864,19 @@ keys 110 <<'EOS'
 EOS
 # --- the command rows follow Ctrl and Alt as they are held and let go,
 # in the tree and in the file window, and not under a prompt or in the
-# viewer
+# viewer.  {MOD} says what is held and nothing of the keys: a Ctrl
+# command is its own key, {^T}, with or without {MOD CTRL} before it.
 keys 104 <<'EOS'
 {SNAP C:\S104A.TXT}{MOD CTRL}{SNAP C:\S104B.TXT}{MOD ALT}{SNAP C:\S104C.TXT}
 {MOD BOTH}{SNAP C:\S104D.TXT}{MOD NONE}{SNAP C:\S104E.TXT}
 {ENTER}{SNAP C:\S104F.TXT}{MOD CTRL}{SNAP C:\S104G.TXT}{MOD ALT}{SNAP C:\S104H.TXT}
 {MOD BOTH}{SNAP C:\S104I.TXT}{MOD CTRL}{SNAP C:\S104J.TXT}{MOD NONE}{SNAP C:\S104K.TXT}
 {MOD CTRL}s{SNAP C:\S104L.TXT}{MOD NONE}{SNAP C:\S104M.TXT}
+{MOD CTRL}{^T}{SNAP C:\S104U.TXT}{MOD NONE}{SNAP C:\S104V.TXT}
+{MOD CTRL}{^U}{SNAP C:\S104W.TXT}{MOD NONE}{SNAP C:\S104X.TXT}
+{^T}{SNAP C:\S104AA.TXT}{^U}{SNAP C:\S104AB.TXT}
+f{BS}{BS}{BS}*.txt{ENTER}{MOD CTRL}{^T}{SNAP C:\S104Y.TXT}{^U}{MOD NONE}{SNAP C:\S104Z.TXT}
+f{BS}{BS}{BS}{BS}{BS}*.*{ENTER}{SNAP C:\S104AC.TXT}{DOWN}
 d{MOD CTRL}{SNAP C:\S104N.TXT}{ESC}{SNAP C:\S104O.TXT}{MOD NONE}{SNAP C:\S104P.TXT}
 v{MOD ALT}{SNAP C:\S104Q.TXT}{ESC}{SNAP C:\S104R.TXT}{MOD NONE}
 {MOD CTRL}{ESC}{SNAP C:\S104S.TXT}{MOD NONE}{SNAP C:\S104T.TXT}
@@ -2204,6 +2210,55 @@ has 104K 'FILE      Attrib  Copy  Delete  Edit  Filespec'
 # a key with Ctrl held that is not a Ctrl command: the rows stay Ctrl's
 has 104L 'CTRL FILE Attrib'
 has 104M 'COMMANDS  Sort:ext'
+# Ctrl+T with Ctrl held: every file is tagged and the rows stay Ctrl's
+marks() {
+    n=$(screen "$1" | sed -n '3,21p' | cut -c1-58 | tr -cd "$mark" | wc -c)
+    if [ "$n" = "$2" ]; then
+        ok
+    else
+        not_ok "screen $1: $n files are marked, not $2"
+    fi
+}
+has 104U 'CTRL FILE Attrib  Copy  Delete  Move  Tag  Untag  Wildcard untag'
+has 104U 'COMMANDS  Attrib, Copy, Delete, Move: every tagged file'
+figure 104U Matching Files 7
+figure 104U Tagged Files 7
+marks 104U 7
+# Ctrl let go: the ordinary rows, and the tags as they were
+has 104V 'FILE      Attrib  Copy  Delete  Edit  Filespec'
+has 104V 'COMMANDS  Sort:ext  Tag  Untag  View'
+hasnt 104V 'CTRL FILE'
+figure 104V Tagged Files 7
+marks 104V 7
+# Ctrl+U the same way: no file is tagged
+has 104W 'CTRL FILE Attrib'
+figure 104W Tagged Files 0
+figure 104W Tagged Bytes 0
+marks 104W 0
+has 104X 'FILE      Attrib  Copy  Delete  Edit  Filespec'
+hasnt 104X 'CTRL FILE'
+figure 104X Tagged Files 0
+# the keys do the same when the script has not said Ctrl is held: the
+# rows are then the ordinary ones
+has 104AA 'FILE      Attrib  Copy  Delete  Edit  Filespec'
+hasnt 104AA 'CTRL FILE'
+figure 104AA Tagged Files 7
+marks 104AA 7
+figure 104AB Tagged Files 0
+marks 104AB 0
+# with a filespec, the files that match it and no others
+has 104Y 'FILE  *.TXT'
+has 104Y 'CTRL FILE Attrib'
+figure 104Y Total Files 7
+figure 104Y Matching Files 6
+figure 104Y Tagged Files 6
+marks 104Y 6
+has 104Z 'FILE      Attrib  Copy  Delete  Edit  Filespec'
+figure 104Z Tagged Files 0
+marks 104Z 0
+has 104AC 'FILE  *.*'
+figure 104AC Matching Files 7
+figure 104AC Tagged Files 0
 # under a prompt the rows are the prompt's, until it has gone
 has 104N 'Yes   No'
 hasnt 104N 'COMMANDS'
