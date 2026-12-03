@@ -218,7 +218,7 @@ static void draw_tree_row(int i, int row)
             n = LW - 12;
     }
     line[n] = 0;
-    scr_put(row, 1, A_BORDER, line, LW);
+    scr_put(row, 1, A_NORMAL, line, LW);
     scr_put(row, 1 + n, i == tcur ? A_SEL : A_NORMAL, name, 0);
 }
 
@@ -243,6 +243,8 @@ static void draw_tree(void)
  *   column 21; the attributes; the date; the time
  *    XTLINK  .COM   29,704 .a..  2-12-93 10:19:04 am
  */
+#define BARW 49            /* the columns of a file's row */
+
 static void draw_file_row(unsigned i)
 {
     char line[LW + 1], num[14], name[13];
@@ -266,7 +268,9 @@ static void draw_file_row(unsigned i)
         a = p->tag ? A_TAGSEL : A_SEL;
     else
         a = p->tag ? A_TAG : A_NORMAL;
-    scr_put(file_row0() + (int)i - ftop, 1, a, line, LW);
+    /* the bar is as wide as the columns, as XTreeGold's */
+    scr_put(file_row0() + (int)i - ftop, 1, a, line, BARW);
+    scr_fill(file_row0() + (int)i - ftop, 1 + BARW, A_NORMAL, ' ', LW - BARW);
 }
 
 static void draw_files(void)
@@ -546,7 +550,7 @@ static void help(void)
     header_gone();
     scr_clear();
     for (i = 0; i < sizeof help_text / sizeof help_text[0]; i++)
-        scr_put((int)i, 2, i ? A_NORMAL : A_KEY, help_text[i], 0);
+        scr_put((int)i, 2, i ? A_NORMAL : A_BORDER, help_text[i], 0);
     strcpy(line, "Memory: the file window holds ");
     strcat(line, fmt_num(fmax, num));
     strcat(line, " files; the copy buffer is ");
@@ -567,7 +571,7 @@ static void help(void)
                               : "Cache: off.");
     }
     scr_put(23, 2, A_NORMAL, line, 0);
-    scr_put(24, 2, A_NORMAL, "Press any key", 0);
+    scr_put(24, 2, A_LABEL, "Press any key", 0);
     key_get();
     dirty = D_ALL;
 }

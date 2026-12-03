@@ -11,11 +11,29 @@
 #include <string.h>
 #include "grtree.h"
 
+/* ------------------------------------------------------------------
+ * colours
+ *
+ * On a colour display, XTreeGold's own, read from its screen: all of
+ * it on blue; the frame, the labels, the top line and the words of the
+ * commands and questions in bright cyan (1Bh); the entries, the
+ * values, the keys of the commands and what is typed in bright white
+ * (1Fh); the entry the cursor is on in black on light grey (70h).
+ * XTreeGold gives a tagged file no colour of its own, only its mark,
+ * and neither does GR-Tree.  The text of a file in the viewers and
+ * the editors is bright white on blue as well.
+ *
+ * The monochrome set is for a monochrome adapter and for --mono:
+ * normal, bright and reverse only.
+ *
+ * The screen is given back to DOS, and to a program that is run, as
+ * DOS has it: light grey on black.
+ */
 static const uchar color_attr[A_COUNT] = {
-    0x07, 0x03, 0x1F, 0x70, 0x0E, 0x74, 0x0F, 0x0F, 0x70
+    0x1F, 0x1B, 0x1B, 0x70, 0x1F, 0x70, 0x1F, 0x1B, 0x1F, 0x1B
 };
 static const uchar mono_attr[A_COUNT] = {
-    0x07, 0x07, 0x70, 0x70, 0x0F, 0x70, 0x0F, 0x0F, 0x70
+    0x07, 0x07, 0x70, 0x70, 0x0F, 0x70, 0x0F, 0x0F, 0x70, 0x07
 };
 
 static uchar attr[A_COUNT];
@@ -91,12 +109,12 @@ void scr_put(int row, int col, int a, const char *s, int width)
 
 void scr_menu(int row, const char *s)
 {
-    int col = 0, a = A_NORMAL;
+    int col = 0, a = A_LABEL;
 
-    scr_fill(row, 0, A_NORMAL, ' ', 80);
+    scr_fill(row, 0, A_LABEL, ' ', 80);
     for (; *s && col < 80; s++) {
         if (*s == '~')
-            a = a == A_NORMAL ? A_KEY : A_NORMAL;
+            a = a == A_LABEL ? A_KEY : A_LABEL;
         else
             scr_fill(row, col++, a, *s, 1);
     }
@@ -107,17 +125,25 @@ void scr_clear(void)
     scr_fill(0, 0, A_NORMAL, ' ', 80 * 25);
 }
 
+/* DOS's own colours, not the program's. */
 void scr_done(void)
 {
-    scr_clear();
+    unsigned __far *p = cell(0, 0);
+    int n;
+
+    for (n = 0; n < 80 * 25; n++)
+        *p++ = 0x0720;
     scr_cursor(0, 0);
 }
 
 /* Writes the text of the screen to a file, a line per row with the
- * blanks at its end left out.  For the tests ({SNAP file}). */
-static void scr_snap(const char *path)
+ * blanks at its end left out; or its attributes, two hex digits for
+ * each of a row's 80 cells.  For the tests ({SNAP file}, {ATTR
+ * file}). */
+static void scr_snap(const char *path, int attrs)
 {
-    char line[82];
+    static const char hex[] = "0123456789ABCDEF";
+    char line[162];
     int h, row, col, n, c;
     unsigned w;
 
@@ -125,7 +151,12 @@ static void scr_snap(const char *path)
         return;
     for (row = 0; row < 25; row++) {
         n = 0;
-        for (col = 0; col < 80; col++) {
+        for (col = 0; attrs && col < 80; col++) {
+            c = *cell(row, col) >> 8;
+            line[n++] = hex[c >> 4];
+            line[n++] = hex[c & 15];
+        }
+        for (col = 0; !attrs && col < 80; col++) {
             c = *cell(row, col) & 0xff;
             if (!c)
                 c = ' ';
@@ -147,7 +178,7 @@ static void scr_snap(const char *path)
  * types it, line ends are skipped, and {NAME} is a key with no
  * character: a cursor or function key, {^X} for Ctrl+X, {LB} for a
  * left brace.  {SNAP file} is not a key: it writes the screen to the
- * file; nor is {WAIT n}, which waits n seconds as the keyboard is
+ * file, and {ATTR file} its colours; nor is {WAIT n}, which waits n seconds as the keyboard is
  * waited for; nor {MOD CTRL}, {MOD ALT}, {MOD BOTH} and {MOD NONE},
  * which say what modifier keys are held from then on.  The program
  * ends when the script does.
@@ -264,8 +295,8 @@ static int script_key(void)
         name[n] = 0;
         if (c < 0)
             die("unfinished key name in the script: ", name);
-        if (memcmp(name, "SNAP ", 5) == 0) {
-            scr_snap(name + 5);
+        if (memcmp(name, "SNAP ", 5) == 0 || memcmp(name, "ATTR ", 5) == 0) {
+            scr_snap(name + 5, name[0] == 'A');
             continue;
         }
         if (memcmp(name, "MOD ", 4) == 0) {
@@ -352,7 +383,7 @@ int key_break(void)
 
 void prompt_clear(void)
 {
-    scr_fill(22, 0, A_NORMAL, ' ', 240);
+    scr_fill(22, 0, A_LABEL, ' ', 240);
     dirty |= D_MENU;
 }
 

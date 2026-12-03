@@ -54,10 +54,20 @@ typedef unsigned char uchar;
 
 /* ---- screen.c: the display, the keyboard and the prompts ---- */
 
-/* What a piece of the display is; the adapter decides the colours. */
+/* What a piece of the display is; the adapter decides the colours
+ * (screen.c, "colours"). */
 enum {
-    A_NORMAL, A_BORDER, A_TITLE, A_SEL, A_TAG, A_TAGSEL, A_KEY, A_PROMPT,
-    A_INPUT, A_COUNT
+    A_NORMAL,       /* entries, values, the text of a file */
+    A_BORDER,       /* the frame and the panel's labels */
+    A_TITLE,        /* the top line */
+    A_SEL,          /* the entry the cursor is on */
+    A_TAG,          /* a tagged file */
+    A_TAGSEL,       /* a tagged file the cursor is on */
+    A_KEY,          /* the key of a command */
+    A_PROMPT,       /* a question */
+    A_INPUT,        /* what is typed in answer */
+    A_LABEL,        /* the words of the command rows */
+    A_COUNT
 };
 
 /* Finds the adapter and puts it in 80x25 text mode.  mono is 1 for
