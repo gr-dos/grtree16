@@ -768,6 +768,18 @@ keys 103 <<'EOS'
 {FAULT rename 2}{F2}{SNAP C:\S103C.TXT}{ESC}
 {SNAP C:\S103D.TXT}{ESC}n{SNAP C:\S103E.TXT}
 EOS
+# --- the colours: XTreeGold's on a colour display, in the tree, the
+# file window with a tagged file, a question, the viewer and the help;
+# and the monochrome set
+keys 109 <<'EOS'
+{ATTR C:\S109A.TXT}{ENTER}{ATTR C:\S109B.TXT}t{ATTR C:\S109C.TXT}{UP}{ATTR C:\S109D.TXT}
+u{UP}d{ATTR C:\S109E.TXT}{ESC}{DOWN}{DOWN}{DOWN}v{ATTR C:\S109F.TXT}{ESC}
+{F1}{ATTR C:\S109G.TXT}{ESC}
+{MOD CTRL}{ATTR C:\S109H.TXT}{MOD NONE}
+EOS
+keys 110 <<'EOS'
+{ATTR C:\S110A.TXT}{ENTER}t{ATTR C:\S110B.TXT}
+EOS
 # --- the command rows follow Ctrl and Alt as they are held and let go,
 # in the tree and in the file window, and not under a prompt or in the
 # viewer
@@ -997,6 +1009,10 @@ grtree --keys=K102.TXT A:\ED
 call rc 102
 grtreef --keys=K103.TXT C:\Z\ZC\EF
 call rc 103
+grtree --keys=K109.TXT C:\Z\ZC\ED
+call rc 109
+grtree --mono --keys=K110.TXT C:\Z\ZC\ED
+call rc 110
 grtree --keys=K104.TXT C:\Z\ZC\ED
 call rc 104
 grtree --keys=K105.TXT C:\Z\ZC\EG
@@ -1091,6 +1107,30 @@ hasnt() {
         ok
     else
         not_ok "screen $1: missing, or has \"$2\""
+    fi
+}
+
+# colour NAME ROW COL ATTR: the cell of the {ATTR} file S<NAME>.TXT
+# has the attribute, in hex; rows and columns from 0
+colour() {
+    got=$(tr -d '\r' < "c/S$1.TXT" 2>/dev/null | sed -n "$(($2 + 1))p" | cut -c$(($3 * 2 + 1))-$(($3 * 2 + 2)))
+    if [ "$got" = "$4" ]; then
+        ok
+    else
+        not_ok "colours $1: row $2 column $3 is \"$got\", not $4"
+    fi
+}
+
+# colours NAME ATTR...: every cell of the {ATTR} file has one of the
+# attributes, and each of them is on the screen
+colours() {
+    name=$1
+    shift
+    got=$(tr -d '\r' < "c/S$name.TXT" 2>/dev/null | fold -w 2 | sort -u | tr '\n' ' ')
+    if [ "$got" = "$* " ]; then
+        ok
+    else
+        not_ok "colours $name: the screen has $got, not $*"
     fi
 }
 
@@ -1997,6 +2037,50 @@ has 103D 'not saved'
 has 103E 'FILE      Attrib'
 check "step 103: the file is as it was after each failed save" cmp -s c/Z/ZC/EF/F.TXT ef.orig
 check "step 103: no temporary file is left" sh -c '! ls c/Z/ZC/EF | grep -q "~GRT"'
+
+# The colours.  Every screen is bright cyan and bright white on blue,
+# with black on light grey for the entry the cursor is on.
+rc 109 0
+for x in A B D E H; do
+    colours 109$x 1B 1F 70
+done
+# the tree: top line, frame, an entry
+colour 109A 0 1 1B
+colour 109A 1 0 1B
+colour 109A 2 1 1F
+# the file window: the cursor's row to column 49, the next row, the
+# panel's frame, a label and a value, the commands' label, key and word
+colour 109B 2 1 70
+colour 109B 2 49 70
+colour 109B 2 50 1F
+colour 109B 3 1 1F
+colour 109B 2 58 1B
+colour 109B 2 59 1B
+colour 109B 2 65 1F
+colour 109B 22 1 1B
+colour 109B 22 11 1F
+colour 109B 22 12 1B
+# a tagged file has its mark and no colour of its own, as XTreeGold's
+colours 109C 1B 1F 70
+colour 109C 2 1 1F
+colour 109C 3 1 70
+colour 109D 2 1 70
+# a question: its words, and the keys that answer it
+colour 109E 22 1 1B
+colour 109E 24 1 1F
+colour 109E 24 2 1B
+# the viewer and the help have no cursor bar
+colours 109F 1B 1F
+colour 109F 0 1 1B
+colour 109F 1 0 1F
+colours 109G 1B 1F
+# the Ctrl commands
+colour 109H 22 1 1B
+colour 109H 22 11 1F
+# the monochrome set: normal, bright and reverse
+rc 110 0
+colours 110A 07 0F 70
+colours 110B 07 0F 70
 
 # The command rows while Ctrl and Alt are held
 rc 104 0

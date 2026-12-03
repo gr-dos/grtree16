@@ -102,6 +102,27 @@ The right-hand panel has XTreeGold's three sections:
   command line shows it, as `Sort:name`, `ext`, `size` or `date`.
 - Moving the cursor in the file window writes only the last two lines.
 
+### Colours
+
+On a colour display the colours are XTreeGold's defaults, read from
+its own screen:
+
+| What | Colour | Attribute |
+|---|---|---|
+| everything | on blue | 1xh |
+| the frame, the panel's labels, the top line, the words of the commands and of questions | bright cyan | 1Bh |
+| directories and files, the panel's values, the keys of the commands, what you type, the text in the viewers and editors | bright white | 1Fh |
+| the directory or file the cursor is on, and the byte in the hex display | black on light grey | 70h |
+
+- A tagged file has its mark and no colour of its own, with or
+  without the cursor on it: XTreeGold shows it so.
+- The cursor's bar on a file covers its columns, name to time, and not
+  the blank columns beside the panel.
+- `--mono`, a monochrome adapter and any colour mode but 80x25 colour
+  text (mode 3) get normal, bright and reverse instead.
+- On leaving, and while a command runs, the screen is DOS's light grey
+  on black.
+
 ## Keys
 
 Letters work in either case. `F1` shows this list in the program.
@@ -433,6 +454,8 @@ program; it also serves for unattended use.
   `{^C}` for Ctrl+C (any letter), and `{LB}` for a left brace.
 - `{SNAP file}` is not a key: it writes the text of the screen to the
   file, 25 lines.
+- `{ATTR file}` is not a key: it writes the colours of the screen to
+  the file, 25 lines of two hex digits for each of the 80 cells.
 - `{WAIT n}` is not a key: it waits n seconds, up to 3600, as the
   keyboard is waited for, so the clock goes on.
 - `{MOD CTRL}`, `{MOD ALT}`, `{MOD BOTH}` and `{MOD NONE}` are not
@@ -593,6 +616,14 @@ byte-identical `grtree.exe`, which CI checks.
   back, with the old file whole under the name shown and the text
   saved afterwards; and Enter with room for two bytes, one and none
   in a file that fills the editor's memory.
+- **The colours** (`tests/run.sh`): the attributes of the screen,
+  taken with `{ATTR file}`, in the tree, the file window, with a
+  tagged file under the cursor and not, under a question, in the
+  viewer, the help and with Ctrl held: no colour but the three, and
+  the cells that have each; and with `--mono`, no attribute but
+  normal, bright and reverse. What the adapter makes of the
+  attributes, and the screen left on leaving, are for the eye:
+  `docs/HARDWARE.md` step 2a.
 - **The command rows** (`tests/run.sh`): in the tree and in the file
   window, the rows with no modifier, with Ctrl, with Alt and with both
   held, and after each is let go; a key pressed with Ctrl held; a

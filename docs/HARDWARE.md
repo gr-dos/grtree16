@@ -22,6 +22,7 @@ has not been run yet for version 0.01.
 | --- | --- | --- |
 | 1 | `GRTREE --VERSION` | `grtree (dos-grtree16) VERSION`, ERRORLEVEL 0 |
 | 2 | `GRTREE` on the hard disk | the path and, at the right of the top line, the date and time, ticking once a second; the tree of the root and the current directory, the frame drawn with line characters, the commands in the bottom rows; on MDA or Hercules, bright and inverse text instead of colours |
+| 2a | On a colour display: look at the tree, Enter, tag a file, `D`, Esc, `V`, Esc, `Q` `Y` | bright cyan frame, labels and command words and bright white entries, values and command keys, all on blue; the cursor's entry black on light grey; no snow on a CGA; the DOS prompt afterwards light grey on black |
 | 3 | Hold Down in a tree of twenty directories or more | the cursor keeps up; files appear when it rests |
 | 3a | Watch the clock for a minute: idle, holding Down in the file window, and with a prompt open (`C`) | it keeps time in all three, nothing else on the screen flickers, and keys are taken as promptly as before; on a CGA, note any snow at each tick |
 | 3b | `TIME 11:59:50`, then `GRTREE`; the same with `TIME 23:59:50` | `am` turns to `pm` at 12:00:00; at midnight `pm` turns to `am` and the date goes on a day |

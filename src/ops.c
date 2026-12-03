@@ -37,7 +37,7 @@ static void progress(const char *verb, const char *name)
     prompt_clear();
     scr_put(22, 1, A_PROMPT, verb, 0);
     scr_put(22, 2 + strlen(verb), A_NORMAL, name, 0);
-    scr_put(24, 1, A_NORMAL, "ESC stops after this file", 0);
+    scr_put(24, 1, A_LABEL, "ESC stops after this file", 0);
 }
 
 /* Says what failed.  For one of several files, asks whether to go on
