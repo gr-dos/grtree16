@@ -778,6 +778,7 @@ static int is_program(const char *name)
 static void run(const char *cmd, int pause, const char *keep)
 {
     mem_release();
+    header_gone();
     scr_done();
     dos_setdrive(drive);
     chdir(curpath);

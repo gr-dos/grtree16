@@ -5,7 +5,7 @@
  * This file is the display's layout, the key commands and the start
  * and end of the program.
  *
- *   row 0        the current path
+ *   row 0        the current path, and the date and time
  *   rows 1-21    a frame: on the left the directory tree above a small
  *                file window, or the file window alone; on the right
  *                the disk, directory and tag figures
@@ -91,6 +91,53 @@ void disk_stat(void)
 /* ------------------------------------------------------------------
  * drawing
  */
+
+/* ------------------------------------------------------------------
+ * The header's clock: DOS's date and time, at the right of row 0.
+ *
+ * It is drawn with the header, and from then on, while the header is
+ * on the screen, looked at whenever the keyboard is waited for
+ * (key_idle) and before each key is taken, so it also goes on while a
+ * key is held down and under a prompt.  DOS is asked for the time only
+ * once a second's worth of timer ticks has gone by since the clock
+ * last changed, then at each tick until it changes, and only the
+ * characters that changed are written.
+ */
+
+#define CLOCK_COL (79 - CLOCK_LEN)  /* one blank column after it */
+
+static char clock_text[CLOCK_LEN + 1];
+static int clock_on;                /* the header is on the screen */
+static unsigned clock_tick;         /* key_ticks at the last change */
+
+static void clock_draw(int all)
+{
+    char now[CLOCK_LEN + 1];
+    int i, changed = all;
+
+    dos_clock(now);
+    for (i = 0; i < CLOCK_LEN; i++) {
+        if (all || now[i] != clock_text[i]) {
+            scr_fill(0, CLOCK_COL + i, A_TITLE, (uchar)now[i], 1);
+            changed |= now[i] != clock_text[i];
+        }
+    }
+    if (changed) {
+        memcpy(clock_text, now, sizeof now);
+        clock_tick = key_ticks();
+    }
+}
+
+static void clock_idle(void)
+{
+    if (clock_on && key_ticks() - clock_tick >= 18)
+        clock_draw(0);
+}
+
+void header_gone(void)
+{
+    clock_on = 0;
+}
 
 static int file_row0(void)
 {
@@ -250,13 +297,15 @@ static void stat_line(int row, const char *name, const char *value)
 
 static void draw_stats(void)
 {
-    char buf[24];
+    char buf[CLOCK_COL];
     int row;
 
-    scr_fill(0, 0, A_TITLE, ' ', 80);
-    scr_put(0, 1, A_TITLE, "Path:", 0);
-    scr_put(0, 7, A_TITLE, curpath, 0);
-    scr_put(0, 79 - (int)sizeof "GR-Tree " VERSION, A_TITLE, "GR-Tree " VERSION, 0);
+    /* the path has the columns up to the one before the clock */
+    scr_put(0, 0, A_TITLE, " Path:", 7);
+    scr_put(0, 7, A_TITLE, fmt_path(curpath, CLOCK_COL - 8, buf), CLOCK_COL - 7);
+    scr_fill(0, 79, A_TITLE, ' ', 1);
+    clock_draw(1);
+    clock_on = 1;
 
     for (row = 2; row <= 20; row++)
         scr_fill(row, RCOL, A_NORMAL, ' ', 20);
@@ -353,6 +402,7 @@ static void help(void)
     char line[78], num[14];
     unsigned i, dirs, used, size;
 
+    header_gone();
     scr_clear();
     for (i = 0; i < sizeof help_text / sizeof help_text[0]; i++)
         scr_put((int)i, 2, i ? A_NORMAL : A_KEY, help_text[i], 0);
@@ -532,6 +582,7 @@ static void view(int edit)
         return;
     files_name(fcur, name);
     path_join(path, curpath, name);
+    header_gone();
     /* a save changes the file's time */
     if (view_file(path, edit)) {
         cache_drop(curpath, 0);
@@ -839,6 +890,7 @@ int main(int argc, char **argv)
 
     scr_init(mono);
     screen_on = 1;
+    key_idle = clock_idle;
     tree_log(start[0] - 'A');
     tree_goto(start);
     dos_label(drive, label);
@@ -851,6 +903,8 @@ int main(int argc, char **argv)
         if (!files_valid && !key_pending())
             need_files();
         redraw();
+        /* also when keys come faster than they are waited for */
+        clock_idle();
         k = key_get();
         if (k < 0x100)
             k = ch_up(k);

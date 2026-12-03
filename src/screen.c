@@ -147,8 +147,51 @@ static void scr_snap(const char *path)
  * types it, line ends are skipped, and {NAME} is a key with no
  * character: a cursor or function key, {^X} for Ctrl+X, {LB} for a
  * left brace.  {SNAP file} is not a key: it writes the screen to the
- * file.  The program ends when the script does.
+ * file; nor is {WAIT n}, which waits n seconds as the keyboard is
+ * waited for.  The program ends when the script does.
+ *
+ * While the keyboard is waited for, the processor is halted until the
+ * next interrupt, of which the timer's comes 18.2 times a second, and
+ * key_idle, if set, is called after each: the header's clock (main.c).
  */
+
+void (*key_idle)(void);
+
+extern void cpu_halt(void);
+#pragma aux cpu_halt = "hlt"
+
+/* The BIOS's count of timer ticks since midnight, its low word. */
+unsigned key_ticks(void)
+{
+    return *(unsigned __far *)MK_FP(0x40, 0x6C);
+}
+
+/* Waits for a timer tick or a key, whichever interrupt comes first. */
+static void idle(void)
+{
+    if (key_idle)
+        key_idle();
+    cpu_halt();
+}
+
+/* The ticks are counted as they come: their count starts again at
+ * midnight. */
+static void wait_seconds(unsigned n)
+{
+    unsigned long left = (unsigned long)n * 182 / 10;
+    unsigned last = key_ticks(), t;
+
+    while (left) {
+        idle();
+        t = key_ticks();
+        if (t != last) {
+            last = t;
+            left--;
+        }
+    }
+    if (key_idle)
+        key_idle();
+}
 
 static const struct {
     const char *name;
@@ -205,6 +248,12 @@ static int script_key(void)
             scr_snap(name + 5);
             continue;
         }
+        if (memcmp(name, "WAIT ", 5) == 0) {
+            if (!parse_num(name + 5, 3600, &n))
+                die("not a number of seconds in the script: ", name);
+            wait_seconds(n);
+            continue;
+        }
 #ifdef FAULTS
         if (memcmp(name, "FAULT ", 6) == 0) {
             if (fault_arm(name + 6) < 0)
@@ -236,6 +285,8 @@ int key_get(void)
     crit_error = 0;
     if (script >= 0)
         return script_key();
+    while (!key_pending())
+        idle();
     r.h.ah = 0;
     int86(0x16, &r, &r);
     if (r.h.al == 0 || (r.h.al == 0xE0 && r.h.ah))
