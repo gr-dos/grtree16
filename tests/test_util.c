@@ -123,6 +123,30 @@ static void test_formats(void)
     STR(fmt_size(4294967295UL, 8, buf), "4194303K");
     STR(fmt_size(999999999UL, 12, buf), "999,999,999");
     STR(fmt_size(4294967295UL, 12, buf), "4294967295");
+    /* a file's size in the list: eight columns, tagged or not */
+    STR(fmt_fsize(0, buf), "0");
+    STR(fmt_fsize(999, buf), "999");
+    STR(fmt_fsize(1000, buf), "1,000");
+    STR(fmt_fsize(999999UL, buf), "999,999");
+    STR(fmt_fsize(1000000UL, buf), "1000,000");
+    STR(fmt_fsize(1234567UL, buf), "1234,567");
+    STR(fmt_fsize(9999999UL, buf), "9999,999");
+    STR(fmt_fsize(10000000UL, buf), "10000000");
+    STR(fmt_fsize(12345678UL, buf), "12345678");
+    STR(fmt_fsize(99999999UL, buf), "99999999");
+    /* where XTreeGold has "########" */
+    STR(fmt_fsize(100000000UL, buf), "97,656K");
+    STR(fmt_fsize(999999999UL, buf), "976,562K");
+    STR(fmt_fsize(1023999999UL, buf), "999,999K");
+    STR(fmt_fsize(1024000000UL, buf), "1000000K");
+    STR(fmt_fsize(4294967295UL, buf), "4194303K");
+    {
+        /* and never more than the eight */
+        unsigned long v;
+
+        for (v = 1; v < 0x80000000UL; v = v * 3 + 1)
+            OK(strlen(fmt_fsize(v, buf)) <= FSIZE_LEN);
+    }
 }
 
 static void test_clock(void)

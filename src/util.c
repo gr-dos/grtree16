@@ -200,6 +200,21 @@ static char *plain(unsigned long v, char *buf)
     return buf;
 }
 
+char *fmt_fsize(unsigned long v, char *buf)
+{
+    unsigned n;
+
+    if (v >= 100000000UL)
+        return fmt_size(v, FSIZE_LEN, buf);
+    n = strlen(fmt_num(v, buf));
+    /* "1,234,567": without the first separator */
+    if (n == FSIZE_LEN + 1)
+        memmove(buf + 1, buf + 2, n - 1);
+    else if (n > FSIZE_LEN)
+        plain(v, buf);
+    return buf;
+}
+
 char *fmt_size(unsigned long v, unsigned width, char *buf)
 {
     if (strlen(fmt_num(v, buf)) <= width || strlen(plain(v, buf)) <= width)

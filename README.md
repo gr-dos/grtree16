@@ -61,10 +61,14 @@ A file line is laid out as XTreeGold's:
   extension has the dot alone. This is only how the name is shown:
   commands and prompts use the name as DOS has it.
 - A hidden or system file is shown in lower case.
-- A tagged file has a diamond after its name.
-- The size ends in one column, with thousands separators up to
-  9,999,999 bytes; a larger one is shown without them, and from
-  1,000,000,000 bytes in units of 1024 with a `K`.
+- A tagged file has a diamond after its name, in a column of its own.
+- The size has the eight columns after that, tagged or not, and is
+  shown as XTreeGold 3.01 shows it: `999,999`, then `1234,567` with
+  the one separator there is room for, then `12345678`.
+- From 100,000,000 bytes XTreeGold shows `########`. GR-Tree shows the
+  size in units of 1024 with a `K` instead, `97,656K`, and without the
+  separator from 1,024,000,000 bytes, `1000000K`. Sorting, the panel's
+  figures and the commands use the bytes, whatever the column shows.
 - The attributes are read-only, archive, system and hidden, in that
   order: a letter for one that is set, a dot for one that is not.
 - The date is month-day-year, the time has seconds and `am` or `pm`,
@@ -599,6 +603,10 @@ byte-identical `grtree.exe`, which CI checks.
   digits, each line compared with the one XTreeGold 3.01 shows for
   such a file; the same with two of them tagged, and in the small
   file window. On the host: sizes at each width the column allows.
+  Files of 999,999 to 1,234,567,890 bytes, compared with XTreeGold's
+  lines up to 99,999,999: untagged, all tagged and untagged again,
+  with nothing but the mark's column changing; the tagged bytes in
+  the panel; and their order sorted by size.
 - **The right-hand panel** (`tests/run.sh`): on the floppy image, the
   filespec, the drive and label, the free bytes against what mtools
   says the image has, the lines between the sections, and total,
