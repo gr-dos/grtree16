@@ -39,6 +39,18 @@ char *fmt_hex(unsigned long v, int digits, char *buf);
 char *fmt_date(unsigned date, char *buf);
 char *fmt_time(unsigned time, char *buf);
 
+/* A date and a time of day as the header shows them, MM-DD-YY and a
+ * 12-hour clock: "12-03-26  4:39:47 am" (21 bytes).  The hour, 0 to
+ * 23, takes two columns; 0 is 12 am and 12 is 12 pm.  Returns buf. */
+#define CLOCK_LEN 20
+char *fmt_clock(unsigned year, unsigned month, unsigned day,
+                unsigned hour, unsigned min, unsigned sec, char *buf);
+
+/* The path in at most `width` characters, 8 or more: one that is
+ * longer keeps its drive and root and its end, with "..." between
+ * them, as in C:\...\LONG\PATH (width + 1 bytes).  Returns buf. */
+char *fmt_path(const char *path, unsigned width, char *buf);
+
 /* Attributes as four characters, R, H, S and A, or a dot for each one
  * not set (5 bytes).  Returns buf. */
 char *fmt_attr(unsigned attr, char *buf);

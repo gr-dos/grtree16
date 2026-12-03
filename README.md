@@ -32,13 +32,19 @@ The exit code is 0 after a normal quit, 1 for a bad option, operand or
 
 ## The display
 
-    row 0        the path of the directory at the cursor
+    row 0        the path of the directory at the cursor, and at the
+                 right DOS's date and time: 12-03-26  4:39:47 am
     rows 1-21    left: the directory tree above a small file window,
                  or, after Enter, the file window alone;
                  right: the filespec and sort order, the disk and its
                  free space, the directory's files and bytes, and the
                  tagged files and bytes
     rows 22-24   the commands for the window you are in, or a prompt
+
+The clock runs while GR-Tree waits for a key, in both windows and under
+a prompt, and only the characters that change are written. A path too
+long for the 51 columns before it keeps its drive and its end, as in
+`C:\...\DEEP\DIR`. The version is on the `F1` screen.
 
 A file line shows a tag mark, the name, the size, the date and time and
 the attributes (`R`, `H`, `S`, `A`). In the tree, `+` marks a directory
@@ -277,6 +283,8 @@ program; it also serves for unattended use.
   `{^C}` for Ctrl+C (any letter), and `{LB}` for a left brace.
 - `{SNAP file}` is not a key: it writes the text of the screen to the
   file, 25 lines.
+- `{WAIT n}` is not a key: it waits n seconds, up to 3600, as the
+  keyboard is waited for, so the clock goes on.
 - `{FAULT name nth count}` is only in the test build (see Tests).
 
 For example, to delete every `.BAK` file in `C:\WORK`:
@@ -384,6 +392,14 @@ byte-identical `grtree.exe`, which CI checks.
   memory for it, at the start and after a command. Not covered: a
   directory under two names on a fixed disk, since DOSBox-X has no
   `SUBST` and the GR-DOS test has only floppies.
+- **The clock** (unit tests and `tests/run.sh`): the format at every
+  hour that matters to a 12-hour clock, and the shortening of a long
+  path, on the host; under DOSBox-X, with DOS's time set to just
+  before noon and just before midnight and `{WAIT 6}` in the
+  keystrokes, the header before and after in the tree and in the file
+  window, with the next day's date after midnight; the help screen
+  without it; and a 63-character path, which stops a column short of
+  the clock.
 - **Little memory** (also `tests/run.sh`): `build/hog.exe`
   (`tests/hog.c`) takes all of DOS's memory but what `grtree.exe`
   needs to load and a given amount more, then runs it. Covered: too

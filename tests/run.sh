@@ -181,7 +181,11 @@ for d in E0 E1 E2 E3; do
     done
 done
 
+# a path longer than the header has room for beside the clock
+mkdir -p c/Z/ZC/P/AAAAAAAA/BBBBBBBB/CCCCCCCC/DDDDDDDD/EEEEEEEE/FFFFFFFF
+
 cat > c/rc.bat <<'EOS'
+
 @echo off
 if errorlevel 2 goto rc2
 if errorlevel 1 goto rc1
@@ -624,7 +628,22 @@ keys 88 <<'EOS'
 {FAULT find 1 99}{DOWN}{SNAP C:\S88C.TXT}
 EOS
 
+# --- the header's clock: it goes on while the program waits, in the
+# tree and in the file window, past noon and past midnight with the
+# date; and a long path stops short of it
+keys 94 <<'EOS'
+{SNAP C:\S94A.TXT}{WAIT 6}{SNAP C:\S94B.TXT}
+{F1}{SNAP C:\S94C.TXT}{ESC}{SNAP C:\S94D.TXT}
+EOS
+keys 95 <<'EOS'
+{ENTER}{SNAP C:\S95A.TXT}{WAIT 6}{SNAP C:\S95B.TXT}
+EOS
+keys 96 <<'EOS'
+{SNAP C:\S96A.TXT}
+EOS
+
 cat > c/steps.bat <<'EOS'
+
 @echo off
 grtree --version >o1.txt
 call rc 1
@@ -778,7 +797,19 @@ call rc 64
 set GRTREE_FAULT=
 grtreef --keys=K65.TXT C:\X
 call rc 65
+grtree --keys=K96.TXT C:\Z\ZC\P\AAAAAAAA\BBBBBBBB\CCCCCCCC\DDDDDDDD\EEEEEEEE\FFFFFFFF
+call rc 96
+time 11:59:56
+grtree --keys=K94.TXT C:\T
+call rc 94
+time 23:59:56
+grtree --keys=K95.TXT C:\T
+call rc 95
 EOS
+
+# DOSBox-X starts with the host's date, which steps 94 and 95 show
+today=$(date +%m-%d-%y)
+tomorrow=$(date -d tomorrow +%m-%d-%y)
 
 SDL_VIDEODRIVER=dummy SDL_AUDIODRIVER=dummy timeout 600 \
     "$DOSBOX" -defaultconf -silent -nogui -nomenu \
@@ -910,7 +941,18 @@ rc 7 1
 # the tree
 rc 10 0
 has 10A 'Path: C:\'
-has 10A "GR-Tree $(cat "$top/VERSION")"
+# the header: the path, and the date and time at the right
+clock='[01][0-9]-[0-3][0-9]-[0-9][0-9] [ 1][0-9]:[0-5][0-9]:[0-5][0-9] [ap]m'
+# header NAME REGEX: the first line of the screen matches
+header() {
+    if screen "$1" | head -1 | grep -Eq -e "$2"; then
+        ok
+    else
+        not_ok "screen $1: the header is not $2"
+        screen "$1" | head -1 | sed 's/^/    | /'
+    fi
+}
+header 10A "^ Path: C:\\\\ {49}$clock ?\$"
 order 10A '+BIG' '+DEST' '+GAMES' '+T' '+V' '+WIDE' '+X'
 has 10A 'GRTREE.EXE'
 has 10A 'DIR   Delete  Filespec'
@@ -921,7 +963,7 @@ order 10C '-T' 'OTHER' 'IN.TXT'
 has 10D 'Path: C:\T'
 hasnt 10D 'OTHER'
 has 10D '+T'
-has 10E 'GR-Tree'
+has 10E "GR-Tree $(cat "$top/VERSION")"
 has 10E 'tag by wildcard'
 has 10F 'Quit GR-Tree?'
 
@@ -1571,6 +1613,22 @@ EOS
 rc 65 2
 check "step 65: the command ran before memory ran out" grep -q ran c/X65.TXT
 check "step 65: the program ended there" test ! -e c/S65A.TXT
+
+# The clock, with DOS's time set before each step: 6 seconds take it
+# past noon, and past midnight into the next day.
+rc 94 0
+header 94A "^ Path: C:\\\\T {48}$today 11:59:5[4-9] am ?\$"
+header 94B "^ Path: C:\\\\T {48}$today 12:00:0[0-9] pm ?\$"
+# not on the help screen, and back with the header
+hasnt 94C "$today"
+header 94D "^ Path: C:\\\\T {48}$today 12:00:0[0-9] pm ?\$"
+rc 95 0
+has 95A 'FILE  Attrib  Copy'
+header 95A "^ Path: C:\\\\T {48}$today 11:59:5[4-9] pm ?\$"
+header 95B "^ Path: C:\\\\T {48}$tomorrow 12:00:0[0-9] am ?\$"
+# 51 columns for the path, and one blank before the clock
+rc 96 0
+header 96A "^ Path: C:\\\\\.\.\.\\\\BBBBBBBB\\\\CCCCCCCC\\\\DDDDDDDD\\\\EEEEEEEE\\\\FFFFFFFF $clock ?\$"
 
 # ------------------------------------------------------------------
 

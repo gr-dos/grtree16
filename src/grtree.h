@@ -74,7 +74,12 @@ void scr_clear(void);
 /* Reads keys from the file instead of the keyboard (--keys).  Returns
  * 0, or -1 if it cannot be opened. */
 int key_script(const char *path);
+/* Waits for a key.  Meanwhile key_idle, if it is set, is called at
+ * every tick of the timer, and before the wait if there is one. */
 int key_get(void);
+extern void (*key_idle)(void);
+/* The BIOS's count of timer ticks, 18.2 a second: its low word. */
+unsigned key_ticks(void);
 /* Whether a key is waiting; never so while a script is read. */
 int key_pending(void);
 /* Whether the user pressed Esc to stop a long operation. */
@@ -104,6 +109,8 @@ void dos_setdrive(int d);
 /* Free space in KB; returns 0 for a drive that is invalid or not ready. */
 int  dos_diskfree(int d, unsigned long *kb);
 void dos_label(int d, char *buf);       /* 12 bytes */
+/* DOS's date and time as the header shows them (fmt_clock). */
+void dos_clock(char *buf);
 /* The new position, or -1 with errno set. */
 long dos_seek(int h, long off, int whence);
 /* The length of the open file, leaving it at its start; -1 on failure. */
@@ -285,6 +292,8 @@ extern int dirty;                       /* what to draw again */
 extern int mode;                        /* 0 tree, 1 file window */
 extern char curpath[PATHMAX];           /* the directory at the cursor */
 
+/* The header, with its clock, is not on the screen any more. */
+void header_gone(void);
 /* The tree cursor moved: sets curpath and forgets the file list. */
 void cur_changed(void);
 void disk_stat(void);

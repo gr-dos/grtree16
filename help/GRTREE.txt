@@ -15,6 +15,7 @@ Syntax
   --help       Shows the usage. --version shows the version.
 
 The display
+  The top line shows the path and, at the right, the date and time.
   The directory tree is on the left, with the files of the directory
   at the cursor below it. Enter changes to the file window and back.
   The right-hand panel shows the disk, the directory and the tagged

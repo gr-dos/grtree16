@@ -21,8 +21,10 @@ has not been run yet for version 0.01.
 | # | Do | Expect |
 | --- | --- | --- |
 | 1 | `GRTREE --VERSION` | `grtree (dos-grtree16) VERSION`, ERRORLEVEL 0 |
-| 2 | `GRTREE` on the hard disk | the tree of the root and the current directory, the frame drawn with line characters, the commands in the bottom rows; on MDA or Hercules, bright and inverse text instead of colours |
+| 2 | `GRTREE` on the hard disk | the path and, at the right of the top line, the date and time, ticking once a second; the tree of the root and the current directory, the frame drawn with line characters, the commands in the bottom rows; on MDA or Hercules, bright and inverse text instead of colours |
 | 3 | Hold Down in a tree of twenty directories or more | the cursor keeps up; files appear when it rests |
+| 3a | Watch the clock for a minute: idle, holding Down in the file window, and with a prompt open (`C`) | it keeps time in all three, nothing else on the screen flickers, and keys are taken as promptly as before; on a CGA, note any snow at each tick |
+| 3b | `TIME 11:59:50`, then `GRTREE`; the same with `TIME 23:59:50` | `am` turns to `pm` at 12:00:00; at midnight `pm` turns to `am` and the date goes on a day |
 | 4 | Right, Left, `+`, `-` on a directory with subdirectories | the branch opens and closes |
 | 4a | On the hard disk, rest on a directory, then on the next, and go between the two a few times | the drive light comes on for each the first time only; afterwards the files appear at once. Note how long a first and a later showing of a directory of a few hundred files take |
 | 4b | In a directory shown before: `S`, `F` `*.EXE`, and `+` if it has subdirectories | no disk access for any of them |

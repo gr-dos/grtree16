@@ -83,6 +83,46 @@ static void test_formats(void)
     STR(fmt_attr(AT_SUBDIR, buf), "....");
 }
 
+static void test_clock(void)
+{
+    char b[CLOCK_LEN + 1];
+
+    STR(fmt_clock(2026, 12, 3, 4, 39, 47, b), "12-03-26  4:39:47 am");
+    OK(strlen(b) == CLOCK_LEN);
+    /* a 12-hour clock: 12 comes before 1, in the morning and after noon */
+    STR(fmt_clock(2026, 12, 3, 0, 0, 0, b), "12-03-26 12:00:00 am");
+    STR(fmt_clock(2026, 12, 3, 0, 59, 59, b), "12-03-26 12:59:59 am");
+    STR(fmt_clock(2026, 12, 3, 1, 0, 0, b), "12-03-26  1:00:00 am");
+    STR(fmt_clock(2026, 12, 3, 9, 5, 7, b), "12-03-26  9:05:07 am");
+    STR(fmt_clock(2026, 12, 3, 10, 0, 0, b), "12-03-26 10:00:00 am");
+    STR(fmt_clock(2026, 12, 3, 11, 59, 59, b), "12-03-26 11:59:59 am");
+    STR(fmt_clock(2026, 12, 3, 12, 0, 0, b), "12-03-26 12:00:00 pm");
+    STR(fmt_clock(2026, 12, 3, 12, 59, 59, b), "12-03-26 12:59:59 pm");
+    STR(fmt_clock(2026, 12, 3, 13, 0, 0, b), "12-03-26  1:00:00 pm");
+    STR(fmt_clock(2026, 12, 3, 23, 59, 59, b), "12-03-26 11:59:59 pm");
+    /* the date: two digits each, the year without its century */
+    STR(fmt_clock(1980, 1, 1, 0, 0, 0, b), "01-01-80 12:00:00 am");
+    STR(fmt_clock(1999, 12, 31, 23, 59, 59, b), "12-31-99 11:59:59 pm");
+    STR(fmt_clock(2000, 1, 1, 0, 0, 0, b), "01-01-00 12:00:00 am");
+    STR(fmt_clock(2099, 9, 30, 15, 4, 5, b), "09-30-99  3:04:05 pm");
+}
+
+static void test_path(void)
+{
+    char b[52];
+
+    STR(fmt_path("C:\\", 51, b), "C:\\");
+    STR(fmt_path("C:\\DOS", 6, b), "C:\\DOS");
+    STR(fmt_path("C:\\ONE\\TWO", 10, b), "C:\\ONE\\TWO");
+    /* one too long: the drive and root, three dots, and the end */
+    STR(fmt_path("C:\\ONE\\TWO", 9, b), "C:\\...TWO");
+    STR(fmt_path("C:\\ONE\\TWO\\THREE", 12, b), "C:\\...\\THREE");
+    STR(fmt_path("C:\\ONE\\TWO\\THREE", 8, b), "C:\\...EE");
+    OK(strlen(fmt_path("C:\\AAAAAAAA\\BBBBBBBB\\CCCCCCCC\\DDDDDDDD\\EEEEEEEE"
+                       "\\FFFFFFFF\\GGGGGGGG", 51, b)) == 51);
+    STR(b, "C:\\...\\CCCCCCCC\\DDDDDDDD\\EEEEEEEE\\FFFFFFFF\\GGGGGGGG");
+}
+
 static void test_parse_hex(void)
 {
     unsigned long v = 99;
@@ -185,6 +225,8 @@ int main(void)
 {
     test_wild();
     test_formats();
+    test_clock();
+    test_path();
     test_parse_hex();
     test_parse_num();
     test_parse_attr();

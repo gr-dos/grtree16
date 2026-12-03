@@ -199,6 +199,23 @@ void dos_label(int d, char *buf)
     }
 }
 
+/* The date is read before and after the time, and all of them again
+ * if midnight came between. */
+void dos_clock(char *buf)
+{
+    union REGS d, t, e;
+
+    do {
+        d.h.ah = 0x2A;
+        int86(0x21, &d, &d);
+        t.h.ah = 0x2C;
+        int86(0x21, &t, &t);
+        e.h.ah = 0x2A;
+        int86(0x21, &e, &e);
+    } while (d.h.dl != e.h.dl);
+    fmt_clock(d.x.cx, d.h.dh, d.h.dl, t.h.ch, t.h.cl, t.h.dh, buf);
+}
+
 long dos_seek(int h, long off, int whence)
 {
     union REGS r;

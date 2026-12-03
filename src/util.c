@@ -112,6 +112,46 @@ char *fmt_time(unsigned time, char *buf)
     return buf;
 }
 
+static void pair(char *p, unsigned v, unsigned pad)
+{
+    p[0] = (char)(v >= 10 ? '0' + v / 10 % 10 : pad);
+    p[1] = (char)('0' + v % 10);
+}
+
+char *fmt_clock(unsigned year, unsigned month, unsigned day,
+                unsigned hour, unsigned min, unsigned sec, char *buf)
+{
+    unsigned h = hour % 12;
+
+    pair(buf, month, '0');
+    pair(buf + 3, day, '0');
+    pair(buf + 6, year % 100, '0');
+    pair(buf + 9, h ? h : 12, ' ');
+    pair(buf + 12, min, '0');
+    pair(buf + 15, sec, '0');
+    buf[2] = buf[5] = '-';
+    buf[8] = buf[17] = ' ';
+    buf[11] = buf[14] = ':';
+    buf[18] = (char)(hour % 24 < 12 ? 'a' : 'p');
+    buf[19] = 'm';
+    buf[20] = 0;
+    return buf;
+}
+
+char *fmt_path(const char *path, unsigned width, char *buf)
+{
+    unsigned n = strlen(path);
+
+    if (n <= width) {
+        strcpy(buf, path);
+    } else {
+        memcpy(buf, path, 3);
+        memcpy(buf + 3, "...", 3);
+        strcpy(buf + 6, path + n - (width - 6));
+    }
+    return buf;
+}
+
 char *fmt_attr(unsigned attr, char *buf)
 {
     buf[0] = (char)(attr & AT_RDONLY ? 'R' : '.');
