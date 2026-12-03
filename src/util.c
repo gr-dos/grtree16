@@ -197,6 +197,13 @@ char *fmt_size(unsigned long v, unsigned width, char *buf)
     return strcat(buf, "K");
 }
 
+int is_binary(int c)
+{
+    return c == 0x7f ||
+           (c < 0x20 && c != 8 && c != 9 && c != 10 && c != 12 && c != 13 &&
+            c != 0x1a && c != 0x1b);
+}
+
 int parse_hex(const char *s, unsigned long *v)
 {
     unsigned long r = 0;

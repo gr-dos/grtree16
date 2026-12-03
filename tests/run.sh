@@ -206,6 +206,17 @@ col Z.C 7 '1993-10-27 01:02:04'
 mkdir c/Z/ZC/T2
 cp -p c/T/ONE.TXT c/T/THREE.TXT c/T/TWO.DAT c/Z/ZC/T2
 
+# for V: a binary file, text with the control characters text has, an
+# empty file and plain text
+mkdir c/Z/ZC/VB
+awk 'BEGIN { for (n = 0; n < 4; n++) for (i = 0; i < 256; i++) printf "%c", i }' \
+    > c/Z/ZC/VB/BIN.DAT
+cp c/Z/ZC/VB/BIN.DAT vb.orig
+printf 'box \332\304\277 \033[1mbold\033[0m\ttab\r\n\014page\r\n\032' > c/Z/ZC/VB/ANSI.TXT
+: > c/Z/ZC/VB/EMPTY.TXT
+printf 'plain text\r\n' > c/Z/ZC/VB/TXT.TXT
+cp c/Z/ZC/VB/TXT.TXT vbtxt.orig
+
 # a path longer than the header has room for beside the clock
 mkdir -p c/Z/ZC/P/AAAAAAAA/BBBBBBBB/CCCCCCCC/DDDDDDDD/EEEEEEEE/FFFFFFFF
 
@@ -680,6 +691,19 @@ f{BS}{BS}{BS}*.txt{ENTER}{ENTER}{SNAP C:\S99A.TXT}
 cNEW.DAT{ENTER}{SNAP C:\S99B.TXT}
 cTWO.DAT{ENTER}y{SNAP C:\S99C.TXT}
 EOS
+# --- V: a binary file opens in hex and cannot be changed there; text,
+# also with escape and end-of-file characters, and an empty file open
+# as text
+keys 100 <<'EOS'
+{ENTER}v{SNAP C:\S100A.TXT}{ESC}
+{DOWN}v{SNAP C:\S100B.TXT}
+e7A{TAB}zz{F2}{SNAP C:\S100C.TXT}
+{PGDN}{SNAP C:\S100D.TXT}{END}{SNAP C:\S100E.TXT}
+g100{ENTER}{SNAP C:\S100F.TXT}
+t{SNAP C:\S100G.TXT}h{SNAP C:\S100H.TXT}{ESC}{SNAP C:\S100I.TXT}
+{DOWN}v{SNAP C:\S100J.TXT}{ESC}
+{DOWN}v{SNAP C:\S100K.TXT}h{SNAP C:\S100L.TXT}e41{F2}{SNAP C:\S100M.TXT}{ESC}
+EOS
 keys 96 <<'EOS'
 {SNAP C:\S96A.TXT}
 EOS
@@ -845,6 +869,8 @@ grtree --keys=K98.TXT A:\COL
 call rc 98
 grtree --keys=K99.TXT C:\Z\ZC\T2
 call rc 99
+grtree --keys=K100.TXT C:\Z\ZC\VB
+call rc 100
 grtree --keys=K96.TXT C:\Z\ZC\P\AAAAAAAA\BBBBBBBB\CCCCCCCC\DDDDDDDD\EEEEEEEE\FFFFFFFF
 call rc 96
 time 11:59:56
@@ -1749,6 +1775,34 @@ figure 99C Total Bytes 342
 figure 99C Matching Bytes 314
 check "step 99: the copies were made" sh -c '
     cmp -s c/T/ONE.TXT c/Z/ZC/T2/NEW.DAT && cmp -s c/T/ONE.TXT c/Z/ZC/T2/TWO.DAT'
+
+# V: text as text, a binary file in hex, where nothing edits
+rc 100 0
+has 100A 'View: C:\Z\ZC\VB\ANSI.TXT'
+has 100A 'bold'
+has 100B 'Hex:  C:\Z\ZC\VB\BIN.DAT'
+has 100B '00000000  00 01 02 03 04 05 06 07-08 09 0A 0B 0C 0D 0E 0F'
+has 100B 'Go to offset'
+hasnt 100B 'Edit'
+has 100C '00000000  00 01 02 03 04 05 06 07-08 09 0A 0B 0C 0D 0E 0F'
+hasnt 100C 'EDIT'
+has 100C 'at 00000000 of 00000400'
+has 100D '00000150  50 51 52 53'
+has 100E 'at 000003FF of 00000400'
+has 100F 'at 00000100 of 00000400'
+has 100G 'View: C:\Z\ZC\VB\BIN.DAT'
+has 100H 'Hex:  C:\Z\ZC\VB\BIN.DAT'
+has 100I 'FILE  Attrib'
+check "step 100: the binary file is as it was" cmp -s c/Z/ZC/VB/BIN.DAT vb.orig
+has 100J 'View: C:\Z\ZC\VB\EMPTY.TXT'
+has 100J '0 bytes'
+has 100K 'View: C:\Z\ZC\VB\TXT.TXT'
+has 100K 'plain text'
+has 100L 'Hex:  C:\Z\ZC\VB\TXT.TXT'
+hasnt 100L 'Edit'
+has 100M '00000000  70 6C 61 69 6E'
+hasnt 100M 'EDIT'
+check "step 100: the text file is as it was" cmp -s c/Z/ZC/VB/TXT.TXT vbtxt.orig
 
 # The clock, with DOS's time set before each step: 6 seconds take it
 # past noon, and past midnight into the next day.

@@ -1,6 +1,11 @@
 /*
  * view.c - the text viewer and the hex viewer and editor.
  *
+ * V shows a text file as text and a binary file in hex (looks_binary);
+ * H and T change between the two.  Nothing can be changed in a file
+ * opened with V: the hex display is then the hex editor's without its
+ * editing.  E opens the hex editor.
+ *
  * Neither holds the file in memory, so its size does not matter.  The
  * text viewer keeps the file offset of the top line and reads through
  * a window of the I/O buffer.  The hex viewer reads the page it shows.
@@ -33,6 +38,7 @@ static unsigned long vsize;
 static const char *vpath;
 static int rderr;                   /* a read of the text failed */
 static int wrote;                   /* a save was begun */
+static int may_edit;                /* opened to edit, not to view */
 
 static void title(const char *kind, const char *state)
 {
@@ -300,8 +306,11 @@ static void hex_menu(void)
     if (hedit)
         scr_menu(24, " Type to overwrite   ~TAB~ hex/text   ~F2~ save"
                      "   ~F5~ go to   ~ESC~ stop editing");
-    else
+    else if (may_edit)
         scr_menu(24, " ~E~dit   ~G~o to offset   ~T~ext   ~ESC~ leave");
+    else
+        scr_menu(24, " ~\x18 \x19 PgUp PgDn Home End~ move   ~G~o to offset"
+                     "   ~T~ext   ~ESC~ leave");
 }
 
 /* Writes the changes numbered below lim to the file, in runs of
@@ -514,8 +523,10 @@ static int view_hex(int edit)
             if (!hedit) {
                 switch (ch_up(k)) {
                 case 'E':
-                    hedit = start_edit();
-                    full = 1;
+                    if (may_edit) {
+                        hedit = start_edit();
+                        full = 1;
+                    }
                     break;
                 case 'G':
                     goto goto_offset;
@@ -599,6 +610,25 @@ static int view_hex(int edit)
     }
 }
 
+/* How much of the start of a file is looked at to tell text from
+ * binary. */
+#define SNIFF 1024
+
+/* Whether the file is binary: one of its first bytes is not found in
+ * text (is_binary).  An empty file, and one that cannot be read, which
+ * the text viewer then says, is not.  The bytes are read through the
+ * text viewer's window, which has them for what is shown next. */
+static int looks_binary(void)
+{
+    unsigned long off;
+    int c;
+
+    for (off = 0; off < SNIFF && (c = vbyte(off)) >= 0; off++)
+        if (is_binary(c))
+            return 1;
+    return 0;
+}
+
 int view_file(const char *path, int edit)
 {
     long size;
@@ -623,7 +653,8 @@ int view_file(const char *path, int edit)
     npatch = 0;
     hpartial = 0;
     htop = hpos = 0;
-    m = edit ? 'H' : 'T';
+    may_edit = edit;
+    m = edit || looks_binary() ? 'H' : 'T';
     while (m) {
         m = m == 'H' ? view_hex(edit) : view_text();
         edit = 0;
