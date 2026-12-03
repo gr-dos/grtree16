@@ -387,6 +387,10 @@ file, with the line and column at the top.
 - Enter needs room for both bytes of the line end; with less, nothing
   is inserted. The saved file keeps its hidden and
   system attributes and has the archive attribute set.
+- After a save the panel's available bytes are read from the disk
+  again, since the file may have grown or shrunk, or a failed save
+  may have left a file. Not after the hex editor, which does not
+  change a file's length, nor when nothing was written.
 - A read-only file is not opened.
 - `F4` opens the same editors when `GRTREE_EDIT` is not set.
 
@@ -543,7 +547,7 @@ byte-identical `grtree.exe`, which CI checks.
   `{FAULT name nth count}` in the keystrokes makes the nth DOS call of
   that kind from then on fail, and the `count - 1` after it; the names
   are `open creat read short write close seek rename unlink gettime
-  settime getattr setattr alloc lookup miss olddos find lost clock`
+  settime getattr setattr alloc lookup miss olddos find lost clock free`
   (`src/dosx.c`). `GRTREE_FAULT` in the
   environment arms one before the program starts. The test build
   prints `with fault injection` after its version and is not released.
@@ -654,6 +658,14 @@ byte-identical `grtree.exe`, which CI checks.
   not drawn over, and the rows after each has gone. The script's
   `{MOD name}` stands for the keys, so the BIOS's own flags are read
   only on a real keyboard: `docs/HARDWARE.md` step 19a.
+- **The room on the disk after an edit** (`tests/run.sh`, test
+  build): on the floppy image, whose clusters are 512 bytes, a text
+  file of 500 bytes grown to 520 and shrunk to 450 in the text editor,
+  with the panel's available bytes a cluster fewer and back, against
+  what mtools says the image has; the file viewed, and opened and left
+  without a change, with the calls for the disk's room counted
+  (`{CALLS free file}`) and none made; and a save after one that left
+  the old file under another name, with both files counted.
 - **Little memory** (also `tests/run.sh`): `build/hog.exe`
   (`tests/hog.c`) takes all of DOS's memory but what `grtree.exe`
   needs to load and a given amount more, then runs it. Covered: too

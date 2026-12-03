@@ -261,6 +261,13 @@ truncate -s 12345678 c/Z/ZC/SZ/C.DAT
 truncate -s 100000000 c/Z/ZC/SZ/D.DAT
 truncate -s 1234567890 c/Z/ZC/SZ/E.DAT
 
+# for the room on the disk after an edit, on the floppy, whose
+# clusters are of 512 bytes: a text file of 500 bytes
+mmd -i fd.img ::AS
+awk 'BEGIN { for (i = 0; i < 10; i++) printf "line %d of ten, each of fifty bytes with its end.\r\n", i }' > as.tmp
+[ "$(wc -c < as.tmp)" = 500 ] || { echo "as.tmp is the wrong size"; exit 1; }
+mcopy -i fd.img as.tmp ::AS/GROW.TXT
+
 # for the attribute prompt, on the floppy: two plain files
 mmd -i fd.img ::AP
 printf 'one\r\n' > ap.tmp
@@ -724,6 +731,16 @@ EOS
 keys 95 <<'EOS'
 {ENTER}{SNAP C:\S95A.TXT}{WAIT 6}{SNAP C:\S95B.TXT}
 EOS
+# --- the room on the disk after the text editor: a file grown past a
+# cluster, shrunk back under it, viewed and left unchanged, and saved
+# after a save that left the old file under another name
+keys 114 <<'EOS'
+{ENTER}{SNAP C:\S114A.TXT}
+e12345678901234567890{F2}{ESC}{SNAP C:\S114B.TXT}
+e{^Y}{F2}{ESC}{SNAP C:\S114C.TXT}
+{CALLS free C:\N114A.TXT}v{ESC}e{ESC}e{RIGHT}{ESC}{CALLS free C:\N114B.TXT}
+ex{FAULT rename 2 2}{F2}{ESC}{ESC}{F2}{ESC}{SNAP C:\S114D.TXT}
+EOS
 # --- the attribute prompt names the attributes in the order they are
 # shown, for one file and for tagged files; they may be typed in any
 # order (on the floppy, where attributes are real)
@@ -1033,6 +1050,8 @@ call rc 64
 set GRTREE_FAULT=
 grtreef --keys=K65.TXT C:\X
 call rc 65
+grtreef --keys=K114.TXT A:\AS
+call rc 114
 grtree --keys=K97.TXT A:\COL
 call rc 97
 grtree --keys=K98.TXT A:\COL
@@ -2238,6 +2257,39 @@ header 94B "^ Path: C:\\\\T {48}$today 12:00:0[0-9] pm ?\$"
 # not on the help screen, and back with the header
 hasnt 94C "$today"
 header 94D "^ Path: C:\\\\T {48}$today 12:00:0[0-9] pm ?\$"
+# The room on the disk after the text editor has saved.  The image is
+# as step 114 left it; before it and between, the file had a cluster
+# more or fewer.
+rc 114 0
+avail() {
+    if [ -n "$free" ] && screen "$1" | tr -d ',' | grep -A2 " Available" |
+            grep -q "  Bytes  *$2 .\$"; then
+        ok
+    else
+        not_ok "screen $1: the available bytes are not $2"
+        screen "$1" | sed 's/^/    | /'
+    fi
+}
+free=$(mdir -i fd.img :: | sed -n 's/ bytes free.*//p' | tr -d ' ')
+figure 114A Current Bytes 500
+avail 114A $((free + 512))
+# 520 bytes: a second cluster
+figure 114B Current Bytes 520
+avail 114B "$free"
+# 450 bytes: one again
+figure 114C Current Bytes 450
+avail 114C $((free + 512))
+check "step 114: DOS is not asked for the room after viewing or leaving a file unchanged" sh -c '
+    [ -n "$1" ] && [ "$1" = "$2" ]' sh "$(tr -d '\r' < c/N114A.TXT)" "$(tr -d '\r' < c/N114B.TXT)"
+# the old file kept under another name, and the text saved: two files
+has 114D "$(f '~GRT001.$$$')"
+figure 114D Total Files 2
+figure 114D Total Bytes 901
+avail 114D "$free"
+check "step 114: both files are on the image" sh -c '
+    mcopy -n -i fd.img "::AS/~GRT001.\$\$\$" as1.out && mcopy -n -i fd.img ::AS/GROW.TXT as2.out &&
+    [ "$(wc -c < as1.out)" = 450 ] && [ "$(wc -c < as2.out)" = 451 ]'
+
 # The attribute prompt: R A S H, as the list and the brackets have them
 rc 113 0
 has 113A 'Attributes of ONE.TXT [.a..] (+ or -, then R A S H):'
