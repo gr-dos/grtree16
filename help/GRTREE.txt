@@ -11,6 +11,7 @@ Syntax
                left out.
   -m, --mono   Monochrome display on a colour adapter.
   --keys=file  Reads the keystrokes from a file, then quits.
+  --cache=kb   Memory for the directory cache: 0 for none, to 63.
   --help       Shows the usage. --version shows the version.
 
 The display
@@ -69,10 +70,17 @@ Notes
   The file window holds 2,000 files; use F to narrow a larger
   directory. Tags last until another directory is shown.
 
-  While a command runs, GRTREE keeps about 49 KB of memory. If
+  A directory that was shown is kept in memory, 16 KB in all, and
+  shown again without reading the disk; the ones shown longest ago
+  make way. --cache=kb or SET GRTREE_CACHE=kb changes the size. F5
+  reads a directory from the disk again. Only fixed disks are kept:
+  floppies and network drives are read every time. Running a command
+  empties the cache.
+
+  While a command runs, GRTREE keeps about 52 KB of memory. If
   GRTREE_VIEW or GRTREE_EDIT is set to a program's name, F3 and F4
   run it on the file at the cursor, for example SET GRTREE_EDIT=TICO.
 
 Exit status
-  0 after quitting; 1 for a bad option, a path that is not a
-  directory, or too little memory; 2 for a bad keystroke file.
+  0 after quitting; 1 for a bad option or cache size, a path that is
+  not a directory, or too little memory; 2 for a bad keystroke file.

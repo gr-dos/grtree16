@@ -67,41 +67,62 @@ void tree_collapse(int i)
         tcur = tcur < j ? i : tcur - n;
 }
 
+/* Puts a subdirectory of i in its place among the n the tree has.  0,
+ * or -2 if the tree is full. */
+static int add(int i, int n, const char *name)
+{
+    int j;
+
+    if (nnodes >= MAXNODES)
+        return -2;
+    for (j = i + 1; j <= i + n; j++)
+        if (strcmp(nodes[j].name, name) > 0)
+            break;
+    memmove(&nodes[j + 1], &nodes[j], (nnodes - j) * sizeof(struct node));
+    strcpy(nodes[j].name, name);
+    nodes[j].depth = (uchar)(nodes[i].depth + 1);
+    nodes[j].flags = 0;
+    nnodes++;
+    return 0;
+}
+
 int tree_expand(int i)
 {
     char path[PATHMAX + 16];
     struct find_t f;
-    unsigned e;
-    int len, j, n = 0, rc = 0;
+    struct fent __far *kept;
+    unsigned e = 18, k, count;
+    int len, order, n = 0, rc = 0;
 
     if (nodes[i].flags & NF_OPEN)
         return 0;
     tree_path(i, path);
+    /* the directory's listing, if it is kept, has its subdirectories */
+    kept = cache_find(path, &count, &order);
     path_join(path, path, "");
     len = strlen(path);
-    strcpy(path + len, "*.*");
-    e = _dos_findfirst(path, _A_SUBDIR | _A_HIDDEN | _A_SYSTEM | _A_RDONLY, &f);
-    while (!e) {
-        /* DOS takes no directory path longer than 66 characters with
-         * its drive, so a deeper one is left out */
-        if ((f.attrib & (_A_SUBDIR | _A_VOLID)) == _A_SUBDIR &&
-            f.name[0] != '.' && len + strlen(f.name) <= 66) {
-            if (nnodes >= MAXNODES) {
-                rc = -2;
-                break;
-            }
-            for (j = i + 1; j <= i + n; j++)
-                if (strcmp(nodes[j].name, f.name) > 0)
-                    break;
-            memmove(&nodes[j + 1], &nodes[j],
-                    (nnodes - j) * sizeof(struct node));
-            strcpy(nodes[j].name, f.name);
-            nodes[j].depth = (uchar)(nodes[i].depth + 1);
-            nodes[j].flags = 0;
-            nnodes++;
-            n++;
+    /* DOS takes no directory path longer than 66 characters with its
+     * drive, so a deeper one is left out */
+    if (kept) {
+        for (k = 0; k < count && rc == 0; k++) {
+            if (!(kept[k].attr & _A_SUBDIR))
+                continue;
+            _fmemcpy(f.name, kept[k].name, 13);
+            if (len + strlen(f.name) <= 66 && (rc = add(i, n, f.name)) == 0)
+                n++;
         }
-        e = _dos_findnext(&f);
+    } else {
+        strcpy(path + len, "*.*");
+        e = dos_findfirst(path, _A_SUBDIR | _A_HIDDEN | _A_SYSTEM | _A_RDONLY, &f);
+        while (!e) {
+            if ((f.attrib & (_A_SUBDIR | _A_VOLID)) == _A_SUBDIR &&
+                f.name[0] != '.' && len + strlen(f.name) <= 66) {
+                if ((rc = add(i, n, f.name)) != 0)
+                    break;
+                n++;
+            }
+            e = _dos_findnext(&f);
+        }
     }
     /* 18 is the end of the directory; 2 an empty root */
     if (rc == 0 && e != 18 && e != 2)

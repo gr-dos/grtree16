@@ -8,12 +8,13 @@ written from scratch in C with
 [libc16](https://github.com/gr-dos/libc16). It shares no code with
 XTree and does not try to match it key for key.
 
-`grtree.exe` is a small-model, real-mode executable of about 27 KB that
+`grtree.exe` is a small-model, real-mode executable of about 33 KB that
 uses 8086 instructions only, so it runs on an 8088, an 8086 or a NEC V20
 as well as anything later. It needs DOS 2.0 and an 80-column text
-display (MDA, Hercules, CGA, EGA or VGA). With 110 KB of free
-conventional memory it has its full file list; it starts with as little
-as 50 KB, and uses no EMS or XMS.
+display (MDA, Hercules, CGA, EGA or VGA). With 117 KB of free
+conventional memory it has its full file list, and with 133 KB its
+cache of directories as well; it starts with as little as 59 KB, and
+uses no EMS or XMS.
 
 ## Usage
 
@@ -22,11 +23,12 @@ as 50 KB, and uses no EMS or XMS.
     grtree              starts in the current directory
     grtree D:\WORK      starts in D:\WORK
     grtree --mono       monochrome display on a colour adapter (-m)
+    grtree --cache=KB   memory for the directory cache, 0 (none) to 63
     grtree --help       show help (also -h, -?, /?)
     grtree --version    show version
 
-The exit code is 0 after a normal quit, 1 for a bad option or operand
-or too little memory, and 2 for a bad keystroke script.
+The exit code is 0 after a normal quit, 1 for a bad option, operand or
+`GRTREE_CACHE`, or too little memory, and 2 for a bad keystroke script.
 
 ## The display
 
@@ -142,6 +144,52 @@ last until you move to another directory or the directory is read again
 (`F`, `F5`, running a program). Copying, renaming, deleting and sorting
 keep them.
 
+### The directory cache
+
+A directory is read from the disk when it is first shown. GR-Tree keeps
+what it read, so going up the tree and back down, changing the filespec
+or the sort order, and opening the branch of a directory already shown
+do not read the disk again. Nothing is read ahead: there is no scan of
+the whole disk.
+
+- The cache is 16 KB taken from DOS, which holds about 700 files and
+  subdirectories in all: each takes 23 bytes, and each directory 10
+  more and its name. `--cache=KB` or `SET GRTREE_CACHE=KB` gives
+  another size, from 1 to 63, or 0 for no cache; the option wins. The
+  size is all the cache takes, DOS's 16 bytes for the block included.
+- When a directory does not fit, the ones shown longest ago are
+  dropped until it does. A directory too large for the whole cache
+  (more than about 700 entries at 16 KB) is shown as always and read
+  from the disk each time; it drops nothing.
+- The file list and the copy buffer come first. If DOS has less than
+  the cache's size left after them, the cache is what is left, and
+  with under 2 KB left there is none: every directory is then read
+  each time, as before. `F1` shows the directories and bytes held.
+- A command that changes a directory drops what is kept of it: copy
+  and move for the destination (and move for the source), delete,
+  rename, attributes, a saved hex edit, and making, renaming or
+  removing a directory, which also drops the directories below it.
+  A directory is known by DOS's own name for it (INT 21h 60h), so one
+  reached by two names (`SUBST`) is kept once, and a change through
+  either name drops it. On DOS 2, which has no such names, any change
+  empties the cache.
+- `F5` reads from the disk whatever is kept: the directory in the file
+  window, the directory and all below it in the tree.
+- Running a program (`X`, `F3`, `F4`) empties the cache, and its memory
+  goes back to DOS while the program runs.
+- Only fixed disks are cached. DOS cannot say that a floppy was changed
+  without reading it, so drives whose disk can be changed (INT 21h
+  4408h; on DOS 2, `A:` and `B:`) are read every time, and so are
+  network drives, which other machines change. A drive `JOIN`ed into a
+  directory of a fixed disk is taken for part of that disk: press `F5`
+  after changing its disk.
+- GR-Tree does not see what another program changes while it runs (a
+  TSR, another task under a multitasker). `F5` reads the directory
+  again.
+
+Tags are not kept: a directory shown again from the cache has none, as
+when it is read from the disk.
+
 ### Viewing and hex editing
 
 `V` shows a file as text: lines wrap at 80 columns, tabs go to every
@@ -176,8 +224,8 @@ runs through the command processor (`COMSPEC`) in the directory you are
 in. Afterwards GR-Tree waits for a key, then shows the tree and the
 file window as they were, with the directory's files read again.
 
-While the command runs GR-Tree gives its file list and buffers back to
-DOS and keeps about 49 KB (its code, the tree and the stack), so the
+While the command runs GR-Tree gives its file list, buffers and cache
+back to DOS and keeps about 52 KB (its code, the tree and the stack), so the
 program gets the rest of conventional memory. Directories the command
 made or removed appear in the tree after `F5` on their parent.
 
@@ -201,10 +249,12 @@ Without the variables `F3` and `F4` do what `V` and `E` do.
 - The file window holds one directory, up to 2,000 files (fewer if
   memory is short). A directory with more is shown as far as the list
   goes, with a `+` after the count; narrow it with `F`.
-- Memory: about 49 KB for the program, plus up to 46 KB for the file
-  list and 16 KB for the copy and view buffer, taken from DOS at the
-  start. With less than 64 KB free the buffer is 4 KB and the list is
-  what fits, down to 6 KB in all; `F1` shows what was given.
+- Memory: about 52 KB for the program, plus up to 46 KB for the file
+  list, 16 KB for the copy and view buffer and 16 KB for the directory
+  cache, taken from DOS at the start. With less than 64 KB free the
+  buffer is 4 KB and the list is what fits, down to 6 KB in all, and
+  the cache gets only what the other two leave; `F1` shows what was
+  given.
 - Paths are DOS's: 66 characters for a directory. Deeper directories
   are left out of the tree.
 - The display is written to directly. On an original CGA this shows
@@ -297,7 +347,7 @@ byte-identical `grtree.exe`, which CI checks.
   `{FAULT name nth count}` in the keystrokes makes the nth DOS call of
   that kind from then on fail, and the `count - 1` after it; the names
   are `open creat read short write close seek rename unlink gettime
-  settime getattr setattr alloc lookup miss olddos` (`src/dosx.c`). `GRTREE_FAULT` in the
+  settime getattr setattr alloc lookup miss olddos find` (`src/dosx.c`). `GRTREE_FAULT` in the
   environment arms one before the program starts. The test build
   prints `with fault injection` after its version and is not released.
   Covered: a copy onto an existing file failing at each step (create,
@@ -317,14 +367,31 @@ byte-identical `grtree.exe`, which CI checks.
   write and is undone, then discarded or saved again; one that cannot
   be undone, then left or saved again; and a file that cannot be opened
   again after a save.
+- **The directory cache** (also `tests/run.sh`, the test build): the
+  `find` fault makes every reading of a directory fail, so a directory
+  that is still shown was not read. Covered: two directories shown in
+  turn, then again with no reading, in another sort order and with
+  another filespec, and a branch opened from what is kept, while a
+  directory not shown before fails; the bytes each listing takes;
+  copy, move, delete, rename and a saved hex edit, and making,
+  renaming and removing directories, each followed by leaving and
+  coming back; `F5` in the file window and in the tree, and a command
+  that writes into a cached directory; the floppy, which is never
+  kept; a 1 KB cache, in which the listing used longest ago makes way
+  and a directory too large is shown, not kept, and drops nothing; no
+  cache by `--cache=0` and by `GRTREE_CACHE`, and a bad size; and no
+  memory for it, at the start and after a command. Not covered: a
+  directory under two names on a fixed disk, since DOSBox-X has no
+  `SUBST` and the GR-DOS test has only floppies.
 - **Little memory** (also `tests/run.sh`): `build/hog.exe`
   (`tests/hog.c`) takes all of DOS's memory but what `grtree.exe`
   needs to load and a given amount more, then runs it. Covered: too
   little, which ends with exit status 1; 12 KB, which gives the 4 KB
   buffer and a list of about 300 files, with a directory of 2,100 cut
   short there and marked, a file tagged, a command run and the same
-  memory taken again, and a 100 KB file copied whole; and 80 KB, which
-  gives the full list and the 16 KB buffer. With a fault: the second
+  memory taken again, and a 100 KB file copied whole, with no cache;
+  and 80 KB, which gives the full list, the 16 KB buffer and the 16 KB
+  cache. With a fault: the second
   block failing at the start, where the first must be given back, and
   after a command.
 - **GR-DOS in QEMU** (`tests/grdos.sh`, `qemu-system-i386`, mtools):

@@ -9,6 +9,11 @@
  * copying and viewing.  Both are given back to DOS while another
  * program runs (op_exec), so that it gets all the memory but the
  * program's own code and data.
+ *
+ * A directory is read whole, files and subdirectories, whatever the
+ * filespec, when it is small enough for the cache to keep (cache.c),
+ * and then narrowed to the files shown; one that is kept is not read
+ * from the disk at all.
  */
 
 #include <dos.h>
@@ -51,11 +56,14 @@ int mem_alloc(void)
     iosize = io_paras << 4;
     fcount = 0;
     files_valid = 0;
+    /* last, with what the other two leave */
+    cache_alloc();
     return 1;
 }
 
 void mem_release(void)
 {
+    cache_free();
     if (io_seg)
         dos_free(io_seg);
     if (list_seg)
@@ -89,45 +97,106 @@ static void set_entry(struct fent __far *p, struct find_t *f)
     p->size = (unsigned long)f->size;
 }
 
-void files_load(void)
+/* Whether the directory read last has subdirectories. */
+static int subdirs;
+
+/* Leaves, of a directory's every entry, the files the filespec shows. */
+static void narrow(void)
+{
+    char name[13];
+    unsigned i, n = 0;
+
+    for (i = 0; i < fcount; i++) {
+        if (flist[i].attr & _A_SUBDIR) {
+            subdirs = 1;
+            continue;
+        }
+        files_name(i, name);
+        if (!wild_match(filespec, name))
+            continue;
+        if (n != i)
+            flist[n] = flist[i];
+        n++;
+    }
+    fcount = n;
+}
+
+/* Reads the directory from the disk: every entry while there are no
+ * more than the cache keeps, and it is given them; else, as far as the
+ * list goes, the files shown. */
+static void read_dir(void)
 {
     char path[PATHMAX + 16];
     struct find_t f;
-    unsigned e;
-    int subdirs = 0;
+    unsigned e, limit = cache_limit(curpath);
+    int all, sub;
 
-    fcount = 0;
-    fcur = ftop = 0;
-    ftrunc = ferr = 0;
-    files_valid = 1;
+    if (limit > fmax)
+        limit = fmax;
+    all = limit != 0;
     path_join(path, curpath, "*.*");
-    e = _dos_findfirst(path, _A_SUBDIR | _A_HIDDEN | _A_SYSTEM | _A_RDONLY, &f);
+    e = dos_findfirst(path, _A_SUBDIR | _A_HIDDEN | _A_SYSTEM | _A_RDONLY, &f);
     while (!e) {
-        if (f.attrib & _A_VOLID) {
-            /* not a file; some systems return it unasked */
-        } else if (f.attrib & _A_SUBDIR) {
-            if (f.name[0] != '.')
-                subdirs = 1;
-        } else if (wild_match(filespec, f.name)) {
-            if (fcount >= fmax) {
-                ftrunc = 1;
-                break;
+        sub = (f.attrib & _A_SUBDIR) != 0;
+        if ((f.attrib & _A_VOLID) || (sub && f.name[0] == '.')) {
+            /* not a file: a label, which some systems return unasked,
+             * or the directory itself or its parent */
+        } else {
+            if (all && fcount >= limit) {
+                narrow();
+                all = 0;
             }
-            flist[fcount].tag = 0;
-            set_entry(&flist[fcount++], &f);
+            if (sub && !all) {
+                subdirs = 1;
+            } else if (all || wild_match(filespec, f.name)) {
+                if (fcount >= fmax) {
+                    ftrunc = 1;
+                    break;
+                }
+                flist[fcount].tag = 0;
+                set_entry(&flist[fcount++], &f);
+            }
         }
         e = _dos_findnext(&f);
     }
     if (e && e != 18 && e != 2)
         ferr = 1;
-    /* the search also says whether the directory has subdirectories */
+    files_sort();
+    if (all) {
+        if (!ferr)
+            cache_put(curpath, flist, fcount, sortmode);
+        narrow();
+    }
+}
+
+void files_load(void)
+{
+    struct fent __far *kept;
+    unsigned n;
+    int order;
+
+    fcount = 0;
+    fcur = ftop = 0;
+    ftrunc = ferr = 0;
+    files_valid = 1;
+    subdirs = 0;
+    kept = cache_find(curpath, &n, &order);
+    if (kept && n <= fmax) {
+        _fmemcpy(flist, kept, n * sizeof(struct fent));
+        fcount = n;
+        narrow();
+        if (order != sortmode)
+            files_sort();
+    } else {
+        read_dir();
+    }
+    /* the directory's entries also say whether it has subdirectories */
     if (!ferr && !ftrunc && !(nodes[tcur].flags & NF_OPEN)) {
         if (subdirs)
             nodes[tcur].flags &= ~NF_LEAF;
         else
             nodes[tcur].flags |= NF_LEAF;
     }
-    files_sort();
     totals();
 }
 

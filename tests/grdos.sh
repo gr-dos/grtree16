@@ -79,6 +79,7 @@ cB:\T\SUB\LPT1.DAT{ENTER}{SNAP B:\S1J.TXT}{ESC}
 mA:\AUX{ENTER}{SNAP B:\S1K.TXT}{ESC}
 r{BS}{BS}{BS}{BS}{BS}{BS}{BS}prn{ENTER}{SNAP B:\S1L.TXT}{ESC}
 {END}cZRO2.TXT{ENTER}{SNAP B:\S1M.TXT}
+{ENTER}{DOWN}{UP}{F1}{SNAP B:\S1N.TXT}{ESC}
 EOS
 mcopy -i b.img k1.txt ::K1.TXT
 
@@ -193,6 +194,10 @@ has 1L 'That is the name of a DOS device'
 check "the file given device names is where it was" b_same T/TWO.TXT two.txt
 check "no file has a device's name" sh -c '
     ! mdir -i b.img -a -b ::T ::T/SUB | grep -Eqi "CON|LPT1|PRN"'
+
+# a disk that can be changed is read every time, so its directories
+# are not in the cache
+has 1N 'Cache: 0 directories in 0 of 16,368 bytes.'
 
 # ------------------------------------------------------------------
 

@@ -154,6 +154,33 @@ done
 mkdir c/Z/DEV
 cp new.txt c/Z/DEV/SRC.TXT
 
+# Directories for the cache of listings (steps 80 and up), each step's
+# its own, under Z\ZC, which is last in Z.
+mkdir c/Z/ZC
+for t in N O X; do
+    mkdir c/Z/ZC/$t c/Z/ZC/$t/A c/Z/ZC/$t/A/SUB c/Z/ZC/$t/B c/Z/ZC/$t/C
+    for f in ONE.TXT TWO.DAT THREE.TXT; do
+        cp c/T/$f c/Z/ZC/$t/A/$f
+    done
+    printf 'b1\r\n' > c/Z/ZC/$t/B/B1.TXT
+    printf 'b2\r\n' > c/Z/ZC/$t/B/B2.DAT
+    printf 'c1\r\n' > c/Z/ZC/$t/C/C1.TXT
+done
+mkdir c/Z/ZC/O/GONE c/Z/ZC/O/OLDN
+cp hex.orig c/Z/ZC/O/A/HEX.DAT
+# three listings of which two fit in 1 KB, and one that does not
+mkdir c/Z/ZC/E
+for d in E0 E1 E2 E3; do
+    mkdir c/Z/ZC/E/$d
+    n=20
+    [ $d = E0 ] && n=60
+    i=1
+    while [ $i -le $n ]; do
+        : > "c/Z/ZC/E/$d/$(printf '%s%03d.DAT' $d $i)"
+        i=$((i + 1))
+    done
+done
+
 cat > c/rc.bat <<'EOS'
 @echo off
 if errorlevel 2 goto rc2
@@ -514,6 +541,86 @@ keys 65 <<'EOS'
 {FAULT alloc 2}xecho ran >C:\X65.TXT{ENTER}{ENTER}{SNAP C:\S65A.TXT}
 EOS
 
+# --- the cache: directories shown before are shown again, sorted and
+# narrowed, and their branches opened, without the disk being read
+# (which the fault makes fail); tags do not outlast the visit
+keys 80 <<'EOS'
+{ENTER}t{ENTER}{DOWN}{FAULT find 1 99}
+{UP}{SNAP C:\S80A.TXT}
+{DOWN}{SNAP C:\S80B.TXT}
+{UP}{ENTER}s{SNAP C:\S80C.TXT}
+f{BS}{BS}{BS}*.txt{ENTER}{SNAP C:\S80D.TXT}
+{ENTER}{RIGHT}{SNAP C:\S80E.TXT}
+{DOWN}{DOWN}{SNAP C:\S80F.TXT}
+{DOWN}{SNAP C:\S80G.TXT}
+{RIGHT}{SNAP C:\S80H.TXT}{ESC}
+{F1}{SNAP C:\S80I.TXT}{ESC}
+EOS
+
+# --- the cache after copy, move, delete, rename and a hex edit, and
+# after a directory is made, renamed and removed
+keys 81 <<'EOS'
+{DOWN}{UP}{ENTER}c..\B{ENTER}
+{DOWN}m..\B{ENTER}
+{ENTER}{DOWN}{SNAP C:\S81A.TXT}
+{UP}{SNAP C:\S81B.TXT}
+{DOWN}{ENTER}dy
+r{BS}{BS}{BS}{BS}{BS}{BS}{BS}ren.dat{ENTER}
+{ENTER}{UP}{DOWN}{SNAP C:\S81C.TXT}
+{UP}{F1}{SNAP C:\S81D.TXT}{ESC}
+{ENTER}e41{F2}{ESC}{ESC}{F1}{SNAP C:\S81E.TXT}{ESC}
+{ENTER}{LEFT}mmade{ENTER}
+{DOWN}{DOWN}{DOWN}{DOWN}dy
+{DOWN}{DOWN}{DOWN}{DOWN}{DOWN}r{BS}{BS}{BS}{BS}newn{ENTER}
+{LEFT}{DOWN}{UP}{LEFT}{RIGHT}{END}{SNAP C:\S81G.TXT}
+EOS
+
+# --- the cache is passed over by F5, in the file window and in the
+# tree, and emptied by running a command
+keys 82 <<'EOS'
+{DOWN}{UP}{ENTER}{FAULT find 1}{F5}{SNAP C:\S82A.TXT}
+{F5}{SNAP C:\S82B.TXT}
+{ENTER}{FAULT find 2}{F5}{SNAP C:\S82C.TXT}
+{F5}xecho new >..\B\EXT.TXT{ENTER}{ENTER}
+{F1}{SNAP C:\S82D.TXT}{ESC}
+{DOWN}{DOWN}{SNAP C:\S82E.TXT}
+EOS
+
+# --- a disk that can be changed is read every time
+keys 83 <<'EOS'
+{DOWN}{UP}{F1}{SNAP C:\S83A.TXT}{ESC}
+{FAULT find 1 99}{DOWN}{SNAP C:\S83B.TXT}
+EOS
+
+# --- a 1 KB cache: a directory too large for it is shown and not
+# kept, and the listing used longest ago makes way for a new one
+keys 84 <<'EOS'
+{SNAP C:\S84A.TXT}{F1}{SNAP C:\S84B.TXT}{ESC}
+{DOWN}{DOWN}{UP}{UP}{F1}{SNAP C:\S84C.TXT}{ESC}
+{DOWN}{DOWN}{DOWN}{UP}{UP}{F1}{SNAP C:\S84D.TXT}{ESC}
+{FAULT find 1 99}{DOWN}{SNAP C:\S84E.TXT}
+{DOWN}{SNAP C:\S84F.TXT}
+{UP}{UP}{SNAP C:\S84G.TXT}
+{UP}{SNAP C:\S84H.TXT}
+EOS
+
+# --- no cache: asked for, and when DOS has no memory for it
+keys 85 <<'EOS'
+{DOWN}{F1}{SNAP C:\S85A.TXT}{ESC}
+{FAULT find 1 99}{UP}{SNAP C:\S85B.TXT}
+EOS
+keys 86 <<'EOS'
+{F1}{SNAP C:\S86A.TXT}{ESC}
+EOS
+keys 87 <<'EOS'
+{F1}{SNAP C:\S87A.TXT}{ESC}
+EOS
+keys 88 <<'EOS'
+{FAULT alloc 3}xecho ran >C:\X88.TXT{ENTER}{ENTER}
+{DOWN}{UP}{SNAP C:\S88A.TXT}{F1}{SNAP C:\S88B.TXT}{ESC}
+{FAULT find 1 99}{DOWN}{SNAP C:\S88C.TXT}
+EOS
+
 cat > c/steps.bat <<'EOS'
 @echo off
 grtree --version >o1.txt
@@ -622,6 +729,34 @@ grtreef --keys=K73.TXT A:\DR
 call rc 73
 grtreef --keys=K74.TXT A:\MR
 call rc 74
+grtreef --keys=K80.TXT C:\Z\ZC\N\A
+call rc 80
+grtree --keys=K81.TXT C:\Z\ZC\O\A
+call rc 81
+grtreef --keys=K82.TXT C:\Z\ZC\X\A
+call rc 82
+grtreef --keys=K83.TXT A:\ATT
+call rc 83
+grtreef --cache=1 --keys=K84.TXT C:\Z\ZC\E\E0
+call rc 84
+grtreef --cache=0 --keys=K85.TXT C:\Z\ZC\N\A
+call rc 85
+set GRTREE_CACHE=0
+grtree --keys=K86.TXT C:\Z\ZC\N\A
+call rc 86
+set GRTREE_CACHE=2
+grtree --cache=1 --keys=K87.TXT C:\Z\ZC\N\A
+call rc 87
+set GRTREE_CACHE=64
+grtree --keys=K86.TXT C:\Z\ZC\N\A >o89.txt
+call rc 89
+set GRTREE_CACHE=
+grtree --cache=x --keys=K86.TXT C:\Z\ZC\N\A >o90.txt
+call rc 90
+grtree --cache= --keys=K86.TXT C:\Z\ZC\N\A >o91.txt
+call rc 91
+grtreef --keys=K88.TXT C:\Z\ZC\N\A
+call rc 88
 hog 100 C:\GRTREE.EXE --keys=K61.TXT C:\BIG >o60.txt
 call rc 60
 hog 300 C:\GRTREE.EXE --keys=K61.TXT C:\BIG
@@ -1281,6 +1416,111 @@ check "step 74: the source is whole" fd_same MR/SRC.TXT old.txt
 attr_is MR/SRC.TXT AHR
 check "step 74: the copy was removed" sh -c '[ -z "$(ls c/Z/MV)" ]'
 
+# The cache.  From the fault on, a directory that is read from the disk
+# says "This directory cannot be read"; one that is shown was not read.
+unread='This directory cannot be read'
+rc 80 0
+has 80A 'Path: C:\Z\ZC\N\A'
+order 80A 'ONE.TXT' 'THREE.TXT' 'TWO.DAT'
+figure 80A Directory Files 3
+figure 80A Directory Bytes 5,314
+figure 80A Tagged Files 0
+has 80B 'Path: C:\Z\ZC\N\B'
+order 80B 'B1.TXT' 'B2.DAT'
+figure 80B Directory Files 2
+# another sort order and another filespec, of the listing kept
+order 80C 'TWO.DAT' 'ONE.TXT' 'THREE.TXT'
+order 80D 'ONE.TXT' 'THREE.TXT'
+hasnt 80D 'TWO.DAT'
+figure 80D Directory Files 2
+# a branch opened from the listing kept
+has 80E '-A'
+hasnt 80E "$unread"
+order 80F '-A' 'SUB'
+has 80F 'Path: C:\Z\ZC\N\B'
+has 80F 'B1.TXT'
+hasnt 80F 'B2.DAT'
+# a directory not shown before is read, here and for its branch
+has 80G 'Path: C:\Z\ZC\N\C'
+has 80G "$unread"
+has 80H "$unread"
+# two listings: 10 bytes, the name's 11, and 23 for each entry
+has 80I 'Cache: 2 directories in 180 of 16,368 bytes.'
+
+rc 81 0
+# copied and moved to a directory whose listing was kept
+order 81A 'B1.TXT' 'B2.DAT' 'HEX.DAT' 'ONE.TXT'
+figure 81A Directory Files 4
+has 81B 'Path: C:\Z\ZC\O\A'
+hasnt 81B 'ONE.TXT'
+figure 81B Directory Files 3
+# deleted and renamed, then left and shown again
+has 81C 'Path: C:\Z\ZC\O\B'
+order 81C 'HEX.DAT' 'ONE.TXT' 'REN.DAT'
+hasnt 81C 'B1.TXT'
+hasnt 81C 'B2.DAT'
+figure 81C Directory Files 3
+# a saved hex edit takes the directory's listing out
+has 81D 'Cache: 2 directories'
+has 81E 'Cache: 1 directory in'
+# made, removed and renamed directories: the parent's branch, closed
+# and opened again from its listing
+order 81G '-O' 'MADE' 'NEWN'
+hasnt 81G 'GONE'
+hasnt 81G 'OLDN'
+check "step 81: the directories were made, removed and renamed" sh -c '
+    [ -d c/Z/ZC/O/MADE ] && [ -d c/Z/ZC/O/NEWN ] && [ ! -e c/Z/ZC/O/GONE ] &&
+    [ ! -e c/Z/ZC/O/OLDN ]'
+
+rc 82 0
+has 82A "$unread"
+has 82B 'ONE.TXT'
+has 82C "$unread"
+has 82D 'Cache: 1 directory in'
+has 82E 'Path: C:\Z\ZC\X\B'
+order 82E 'B1.TXT' 'B2.DAT' 'EXT.TXT'
+
+rc 83 0
+has 83A 'Cache: 0 directories in 0 of 16,368 bytes.'
+has 83B "$unread"
+
+rc 84 0
+has 84A 'Path: C:\Z\ZC\E\E0'
+has 84A 'E0001.DAT'
+figure 84A Directory Files 60
+has 84B 'Cache: 0 directories in 0 of 1,008 bytes.'
+# 10 bytes, the name's 12 and 20 entries of 23, twice; E0 took nothing out
+has 84C 'Cache: 2 directories in 964 of 1,008 bytes.'
+has 84D 'Cache: 2 directories in 964 of 1,008 bytes.'
+# E2, shown since E3 was, is kept; E3 made way for E1
+has 84E 'Path: C:\Z\ZC\E\E2'
+has 84E 'E2001.DAT'
+has 84F 'Path: C:\Z\ZC\E\E3'
+has 84F "$unread"
+has 84G 'Path: C:\Z\ZC\E\E1'
+has 84G 'E1001.DAT'
+has 84H 'Path: C:\Z\ZC\E\E0'
+has 84H "$unread"
+
+rc 85 0
+has 85A 'Cache: off.'
+has 85B "$unread"
+rc 86 0
+has 86A 'Cache: off.'
+rc 87 0
+# the option, not the variable, and the directory shown at the start
+has 87A 'Cache: 1 directory in 113 of 1,008 bytes.'
+rc 89 1
+rc 90 1
+rc 91 1
+check "steps 89 to 91: a bad cache size shows nothing" sh -c '
+    [ ! -s c/O89.TXT ] && [ ! -s c/O90.TXT ] && [ ! -s c/O91.TXT ]'
+rc 88 0
+check "step 88: the command ran" grep -q ran c/X88.TXT
+has 88A 'ONE.TXT'
+has 88B 'Cache: none, as there is no memory to spare.'
+has 88C "$unread"
+
 # F8: little memory.  The capacity the help screen gives is the one
 # the directory is cut short at.
 mem_files() {
@@ -1292,6 +1532,7 @@ expect 60 < /dev/null
 rc 61 0
 n=$(mem_files 61A)
 has 61A 'the copy buffer is 4 KB.'
+has 61A 'Cache: none, as there is no memory to spare.'
 check "step 61: the file list is shorter with little memory ($n files)" sh -c '
     n=$(echo "$1" | tr -d ,); [ -n "$n" ] && [ "$n" -ge 50 ] && [ "$n" -lt 2000 ]' sh "$n"
 figure 61B Directory Files "$n+"
@@ -1305,6 +1546,7 @@ check "step 61: the same memory was taken again after the command" sh -c '
 has 61E 'the copy buffer is 4 KB.'
 rc 62 0
 has 62A 'the file window holds 2,000 files; the copy buffer is 16 KB.'
+has 62A 'Cache: 0 directories in 0 of 16,368 bytes.'
 figure 62B Directory Files 2,000+
 rc 63 0
 has 63A 'the copy buffer is 4 KB.'

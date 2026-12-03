@@ -149,6 +149,22 @@ int parse_hex(const char *s, unsigned long *v)
     return 1;
 }
 
+int parse_num(const char *s, unsigned max, unsigned *v)
+{
+    unsigned long n = 0;
+    int digits = 0;
+
+    for (; *s >= '0' && *s <= '9'; s++) {
+        n = n * 10 + (unsigned long)(*s - '0');
+        if (++digits > 5)
+            return 0;
+    }
+    if (*s || !digits || n > max)
+        return 0;
+    *v = (unsigned)n;
+    return 1;
+}
+
 int parse_attr(const char *s, unsigned *set, unsigned *clear)
 {
     unsigned on = 0, off = 0, bit;

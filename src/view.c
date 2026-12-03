@@ -32,6 +32,7 @@ static unsigned blen;
 static unsigned long vsize;
 static const char *vpath;
 static int rderr;                   /* a read of the text failed */
+static int wrote;                   /* a save was begun */
 
 static void title(const char *kind, const char *state)
 {
@@ -343,6 +344,7 @@ static int hex_save(void)
         notify("Cannot open the file for writing; nothing is saved", dos_error());
         return 0;
     }
+    wrote = 1;
     if (write_runs(h, npatch, 0, &end)) {
         err = dos_error();
         /* Put back what was written: the runs up to the one that
@@ -597,21 +599,22 @@ static int view_hex(int edit)
     }
 }
 
-void view_file(const char *path, int edit)
+int view_file(const char *path, int edit)
 {
     long size;
     int m;
 
     if (x_open(path, 0, &vh)) {
         notify("Cannot open the file", dos_error());
-        return;
+        return 0;
     }
     size = dos_size(vh);
     if (size < 0) {
         notify("Cannot read the length of the file", dos_error());
         _dos_close(vh);
-        return;
+        return 0;
     }
+    wrote = 0;
     vsize = (unsigned long)size;
     vpath = path;
     boff = 0;
@@ -628,4 +631,5 @@ void view_file(const char *path, int edit)
     if (vh >= 0)
         _dos_close(vh);
     dirty = D_ALL;
+    return wrote;
 }

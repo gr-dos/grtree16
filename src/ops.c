@@ -466,6 +466,13 @@ void op_copy(int tagged, int move)
         if (!tagged || key_break())
             break;
     }
+    /* the listings kept (cache.c) of the directory written to, and of
+     * this one if files left it, are not the disk's now */
+    if (!todir)
+        *(strrchr(dest, '\\') + (strrchr(dest, '\\') == dest + 2)) = 0;
+    cache_drop(dest, 0);
+    if (move || stale)
+        cache_drop(curpath, 0);
     /* a file left under a temporary name is not in the list: read it again */
     if (stale) {
         cur_changed();
@@ -532,6 +539,7 @@ void op_delete(int tagged)
         if (!tagged || key_break())
             break;
     }
+    cache_drop(curpath, 0);
     /* a file's attributes are not what the list has: read it again */
     if (stale) {
         cur_changed();
@@ -571,6 +579,7 @@ void op_rename(void)
         failed("rename", name, 0);
         return;
     }
+    cache_drop(curpath, 0);
     tag = flist[fcur].tag;
     files_remove(fcur);
     files_refresh(to);
@@ -622,6 +631,7 @@ void op_attrib(int tagged)
         if (!tagged)
             break;
     }
+    cache_drop(curpath, 0);
     dirty |= D_FILES;
 }
 
@@ -662,6 +672,7 @@ void op_mkdir(void)
         failed("make", name, 0);
         return;
     }
+    cache_drop(curpath, 0);
     tree_collapse(tcur);
     rc = tree_expand(tcur);
     if (rc == -2)
@@ -687,9 +698,12 @@ void op_rmdir(void)
         failed("remove", curpath, 0);
         return;
     }
+    cache_drop(curpath, 1);
     tree_collapse(tcur);
     tree_remove(tcur);
     cur_changed();
+    /* the parent's, which lists it */
+    cache_drop(curpath, 0);
     disk_stat();
 }
 
@@ -725,6 +739,12 @@ void op_rendir(void)
         failed("rename", old, 0);
         return;
     }
+    /* its listing and those below it, under both names, and the
+     * parent's, which lists it */
+    cache_drop(curpath, 1);
+    cache_drop(dst, 1);
+    tree_path(p, dst);
+    cache_drop(dst, 0);
     tree_reread(p);
     tcur = tree_child(p, name);
     if (tcur < 0)
@@ -737,10 +757,12 @@ void op_rendir(void)
  *
  * The command goes to the command processor (COMSPEC /C), so it may
  * be a .COM or .EXE program, a batch file or a DOS command, with
- * arguments.  Before it runs, the file list and the buffer go back to
- * DOS, which leaves the program's code and data, about 49 KB, as all
- * that GR-Tree keeps.  The tree stays in memory, so afterwards the
- * display is as it was, with the directory's files read again.
+ * arguments.  Before it runs, the file list, the buffer and the cache
+ * of directory listings go back to DOS, which leaves the program's
+ * code and data, about 52 KB, as all that GR-Tree keeps.  The tree
+ * stays in memory, so afterwards the display is as it was, with the
+ * directory's files read again: the command may have changed any
+ * directory, so no listing is kept through it.
  */
 
 static int is_program(const char *name)

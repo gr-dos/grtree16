@@ -38,7 +38,9 @@ static const char *const fault_names[F_COUNT] = {
     "unlink", "gettime", "settime", "getattr", "setattr", "alloc",
     /* lookup: dos_lookup fails; miss: it says a file is not there
      * whatever is; olddos: x_creatnew does what it does on DOS 2 */
-    "lookup", "miss", "olddos"
+    "lookup", "miss", "olddos",
+    /* find: a directory cannot be read */
+    "find"
 };
 static unsigned fault_nth[F_COUNT], fault_count[F_COUNT];
 
@@ -414,6 +416,36 @@ int same_file(const char *a, const char *b)
     if (truename(a, ta) || truename(b, tb))
         return -1;
     return stricmp(ta, tb) == 0;
+}
+
+int dos_canon(const char *path, char *out)
+{
+    if (dos_major < 3) {
+        strcpy(out, path);
+        return 0;
+    }
+    return truename(path, out) ? -1 : 1;
+}
+
+/* INT 21h 4408h (DOS 3.0 and later) says whether a drive's disk can be
+ * changed, and fails for a network drive.  DOS 2 has hard disks from
+ * C: on, and no networks. */
+int dos_fixed(int d)
+{
+    union REGS r;
+
+    if (dos_major < 3)
+        return d >= 2;
+    r.x.ax = 0x4408;
+    r.x.bx = (unsigned)(d + 1);
+    int86(0x21, &r, &r);
+    return !r.x.cflag && r.x.ax == 1;
+}
+
+unsigned dos_findfirst(const char *path, unsigned attr, struct find_t *f)
+{
+    FAULT(F_FIND, 5);
+    return _dos_findfirst(path, attr, f);
 }
 
 const char *dos_error(void)

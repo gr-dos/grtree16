@@ -4,7 +4,9 @@ For an XT-class PC (8088) or a NEC V20 machine, with MS-DOS 3.3 or
 later or GR-DOS, a floppy drive and, if it has one, a hard disk or CF
 card. The emulator tests cover the details; this checks what an
 emulator cannot: the real display adapter and keyboard, speed, critical
-errors and low memory. It has not been run yet for version 0.01.
+errors and low memory, and what the directory cache saves on a real
+disk. Run it on an 8088 or V20, a 286 and a 386 where there are any. It
+has not been run yet for version 0.01.
 
 ## Prepare
 
@@ -22,6 +24,11 @@ errors and low memory. It has not been run yet for version 0.01.
 | 2 | `GRTREE` on the hard disk | the tree of the root and the current directory, the frame drawn with line characters, the commands in the bottom rows; on MDA or Hercules, bright and inverse text instead of colours |
 | 3 | Hold Down in a tree of twenty directories or more | the cursor keeps up; files appear when it rests |
 | 4 | Right, Left, `+`, `-` on a directory with subdirectories | the branch opens and closes |
+| 4a | On the hard disk, rest on a directory, then on the next, and go between the two a few times | the drive light comes on for each the first time only; afterwards the files appear at once. Note how long a first and a later showing of a directory of a few hundred files take |
+| 4b | In a directory shown before: `S`, `F` `*.EXE`, and `+` if it has subdirectories | no disk access for any of them |
+| 4c | `F5` on that directory | the disk is read |
+| 4d | The same going between two directories of a floppy | the drive is read every time; change the floppy for another with a directory of the same name: the other disk's files are shown |
+| 4e | `F1` after 4a; then `GRTREE --CACHE=0` and `F1` | `Cache:` with the directories and bytes held, of 16,368; then `Cache: off.` and the disk read every time in 4a |
 | 5 | Enter, then PgDn and End in a directory of a few hundred files | the list scrolls without lag you would mind |
 | 6 | `S` four times, `F` `*.EXE` | each sort order; then only the `.EXE` files |
 | 7 | Tag three files, Ctrl+`C`, `A:\` | the three files on the floppy, same sizes and dates (`DIR A:`) |
@@ -36,7 +43,7 @@ errors and low memory. It has not been run yet for version 0.01.
 | 13 | `V` on a text file larger than 64 KB; End, PgUp, Home | the last lines, then back; no long waits |
 | 14 | `E` on a copy of a file: change a byte in hex and one in text, `F2`, Esc, Esc; then `FC /B` or `COMP` against the original | exactly those two bytes differ |
 | 15 | `E`, change a byte, Esc, `N` | the file is unchanged |
-| 16 | `X` `MEM` (or `CHKDSK`) | free memory is about 49 KB, plus what the command processor run for the command takes, less than at the DOS prompt; a key returns to the same tree and file |
+| 16 | `X` `MEM` (or `CHKDSK`) | free memory is about 52 KB, plus what the command processor run for the command takes, less than at the DOS prompt; a key returns to the same tree and file |
 | 17 | `X` on a large program, for example an editor | it runs; GR-Tree returns with the directory shown again |
 | 18 | `M`, `R`, `D` in the tree on a scratch directory | made, renamed, removed; `D` on a directory with files is refused |
 | 19 | Ctrl+Break and Ctrl+`C` in the tree | nothing happens; the program does not end |
