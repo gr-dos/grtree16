@@ -260,10 +260,11 @@ static void draw_file_row(unsigned i)
     line[LW] = 0;
     files_name(i, name);
     memcpy(line + 1, fmt_name(name, p->attr, num), 12);
-    /* the mark takes the first of the size's nine columns */
+    /* the mark has a column of its own before the size's eight, so
+     * the size is the same tagged and not */
     if (p->tag)
         line[13] = 0x04;
-    fmt_size(p->size, p->tag ? 8 : 9, num);
+    fmt_fsize(p->size, num);
     n = strlen(num);
     memcpy(line + 22 - n, num, n);
     memcpy(line + 23, fmt_attr(p->attr, num), 4);
