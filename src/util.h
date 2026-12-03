@@ -110,7 +110,7 @@ int parse_num(const char *s, unsigned max, unsigned *v);
 
 /*
  * An attribute change such as "+R -A" or "+rh-s": a sign, then one or
- * more of R, H, S and A, repeated; blanks are ignored.  Returns 1 and
+ * more of R, A, S and H in any order, repeated; blanks are ignored.  Returns 1 and
  * stores the attributes to set and to clear, or 0 if the text is not
  * one, is empty, or sets and clears the same attribute.
  */
