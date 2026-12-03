@@ -266,6 +266,17 @@ Without the variables `F3` and `F4` do what `V` and `E` do.
 - The display is written to directly. On an original CGA this shows
   "snow" while the screen changes.
 - On DOS 2.x a critical error still gets DOS's own prompt.
+- GR-Tree is made for DOS on its own, in real mode. While it waits for
+  a key it halts the processor (`HLT`) until the next interrupt, the
+  timer's or the keyboard's, to keep the header's clock going. That is
+  an 8086 instruction and right on any PC, but a DOS multitasker or a
+  virtual-8086 environment (a task switcher, a memory manager's or
+  another system's DOS session) may intercept it or treat it
+  differently, and those configurations have not been tested: there
+  GR-Tree may work, or may be slow to answer keys or to move its
+  clock, and none of that is promised. The tests under DOSBox-X and on
+  GR-DOS in QEMU pass. If it does not behave in such an environment,
+  use a file manager made for it.
 - Not in this version: archives, file search, compare, file
   associations, and swapping the program out to disk or EMS when
   running a command.
