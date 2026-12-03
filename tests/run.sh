@@ -252,6 +252,15 @@ mcopy -i fd.img ed.tmp ::ED/RO.TXT
 mattrib -i fd.img -a +h ::ED/HID.TXT
 mattrib -i fd.img +r ::ED/RO.TXT
 
+# for the size column: files of sizes at each of its widths.  They are
+# holes on the host, which only their directory entries are read from.
+mkdir c/Z/ZC/SZ
+truncate -s 999999 c/Z/ZC/SZ/A.DAT
+truncate -s 1234567 c/Z/ZC/SZ/B.DAT
+truncate -s 12345678 c/Z/ZC/SZ/C.DAT
+truncate -s 100000000 c/Z/ZC/SZ/D.DAT
+truncate -s 1234567890 c/Z/ZC/SZ/E.DAT
+
 # a path longer than the header has room for beside the clock
 mkdir -p c/Z/ZC/P/AAAAAAAA/BBBBBBBB/CCCCCCCC/DDDDDDDD/EEEEEEEE/FFFFFFFF
 
@@ -709,6 +718,12 @@ EOS
 keys 95 <<'EOS'
 {ENTER}{SNAP C:\S95A.TXT}{WAIT 6}{SNAP C:\S95B.TXT}
 EOS
+# --- large files: tagging one does not change the size shown, and the
+# sizes sort and add up as their bytes
+keys 112 <<'EOS'
+{ENTER}{SNAP C:\S112A.TXT}{^T}{SNAP C:\S112B.TXT}{^U}{SNAP C:\S112C.TXT}
+{DOWN}t{SNAP C:\S112D.TXT}{^U}ss{SNAP C:\S112E.TXT}
+EOS
 # --- a clock that has stopped is asked the time twice a second, not at
 # every look for a key: the calls are counted over four seconds, and
 # over 500 looks made at once
@@ -1031,6 +1046,8 @@ grtreef --keys=K107.TXT C:\Z\ZC\EH
 call rc 107
 grtree --keys=K96.TXT C:\Z\ZC\P\AAAAAAAA\BBBBBBBB\CCCCCCCC\DDDDDDDD\EEEEEEEE\FFFFFFFF
 call rc 96
+grtree --keys=K112.TXT C:\Z\ZC\SZ
+call rc 112
 grtreef --keys=K111.TXT C:\T
 call rc 111
 time 11:59:56
@@ -2204,6 +2221,31 @@ header 94B "^ Path: C:\\\\T {48}$today 12:00:0[0-9] pm ?\$"
 # not on the help screen, and back with the header
 hasnt 94C "$today"
 header 94D "^ Path: C:\\\\T {48}$today 12:00:0[0-9] pm ?\$"
+# The size column: eight columns after the mark's, tagged or not
+rc 112 0
+sizes() {
+    has $1 "A       .DAT$2 999,999 "
+    has $1 "B       .DAT${2}1234,567 "
+    has $1 "C       .DAT${2}12345678 "
+    has $1 "D       .DAT$2 97,656K "
+    has $1 "E       .DAT${2}1205632K "
+}
+sizes 112A ' '
+sizes 112B "$mark"
+sizes 112C ' '
+check "step 112: tagging changes the mark's column and no other" sh -c '
+    tr -d "\r" < c/S112A.TXT | sed -n 3,7p | cut -c1-14,16-58 > a.tmp
+    tr -d "\r" < c/S112B.TXT | sed -n 3,7p | cut -c1-14,16-58 | cmp -s - a.tmp'
+# the figures are of the bytes, whatever the column shows
+figure 112B Tagged Files 5
+figure 112B Tagged Bytes 1349148134
+has 112D "A       .DAT  999,999 "
+has 112D "B       .DAT${mark}1234,567 "
+figure 112D Tagged Bytes 1,234,567
+# largest first
+order 112E "$(f E.DAT)" "$(f D.DAT)" "$(f C.DAT)" "$(f B.DAT)" "$(f A.DAT)"
+has 112E 'Sort:size'
+
 # the stopped clock is shown, and DOS is not asked at every look
 rc 111 0
 header 111A "^ Path: C:\\\\T {48}01-01-80 12:00:00 am ?\$"
