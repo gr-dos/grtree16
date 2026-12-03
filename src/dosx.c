@@ -46,7 +46,9 @@ static const char *const fault_names[F_COUNT] = {
     /* clock: DOS's clock has stopped, at 1 January 1980 */
     "clock",
     /* free: the room on a disk cannot be read */
-    "free"
+    "free",
+    /* menu: not a fault; counts the command rows written (scr_menu) */
+    "menu"
 };
 static unsigned fault_nth[F_COUNT], fault_count[F_COUNT];
 /* the calls of each kind made so far, failed or not */
@@ -85,6 +87,11 @@ long fault_calls(const char *name)
     unsigned k = fault_named(&name);
 
     return k == F_COUNT ? -1L : (long)fault_seen[k];
+}
+
+void fault_note(int k)
+{
+    fault_seen[k]++;
 }
 
 int fault_arm(const char *spec)

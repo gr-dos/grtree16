@@ -451,42 +451,46 @@ static unsigned menu_mods;          /* what the rows on the screen are for */
 static void draw_menu(void)
 {
     char line[100];
+    const char *r22 = "", *r23 = "", *r24 = "";
 
+    /* each row is chosen first and written once, whole: clearing a
+     * row and then writing it shows on a slow adapter */
     menu_mods = key_mods();
-    scr_menu(23, "");
-    scr_menu(24, "");
     if (menu_mods == (MOD_CTRL | MOD_ALT)) {
-        scr_menu(22, "");
-        scr_put(23, 34, A_KEY, "GR-Tree " VERSION, 0);
+        /* in the middle of the row */
+        r23 = "                                  ~GR-Tree " VERSION "~";
     } else if (menu_mods == MOD_ALT) {
-        scr_menu(22, mode ? " ALT FILE  no Alt commands" : " ALT DIR   no Alt commands");
+        r22 = mode ? " ALT FILE  no Alt commands" : " ALT DIR   no Alt commands";
     } else if (menu_mods == MOD_CTRL && !mode) {
-        scr_menu(22, " CTRL DIR  no Ctrl commands in the tree");
+        r22 = " CTRL DIR  no Ctrl commands in the tree";
     } else if (menu_mods == MOD_CTRL) {
-        scr_menu(22, " CTRL FILE ~A~ttrib  ~C~opy  ~D~elete  ~M~ove  ~T~ag  ~U~ntag"
-                     "  ~W~ildcard untag");
-        scr_menu(23, " COMMANDS  Attrib, Copy, Delete, Move: every tagged file"
-                     "   Tag, Untag: all");
+        r22 = " CTRL FILE ~A~ttrib  ~C~opy  ~D~elete  ~M~ove  ~T~ag  ~U~ntag"
+              "  ~W~ildcard untag";
+        r23 = " COMMANDS  Attrib, Copy, Delete, Move: every tagged file"
+              "   Tag, Untag: all";
     } else if (mode) {
-        scr_menu(22, " FILE      ~A~ttrib  ~C~opy  ~D~elete  ~E~dit  ~F~ilespec"
-                     "  ~L~og drive  ~M~ove  ~R~ename");
+        r22 = " FILE      ~A~ttrib  ~C~opy  ~D~elete  ~E~dit  ~F~ilespec"
+              "  ~L~og drive  ~M~ove  ~R~ename";
         strcpy(line, " COMMANDS  ~S~ort:");
         strcat(line, sort_names[sortmode]);
         strcat(line, "  ~T~ag  ~U~ntag  ~V~iew  ~W~ildcard tag"
                      "  e~X~ecute  ~Q~uit");
-        scr_menu(23, line);
-        scr_menu(24, " ~ENTER~ tree   ~SPACE~ tag   ~F3~ view  ~F4~ edit"
-                     "  ~F5~ read again   ~F1~ help");
+        r23 = line;
+        r24 = " ~ENTER~ tree   ~SPACE~ tag   ~F3~ view  ~F4~ edit"
+              "  ~F5~ read again   ~F1~ help";
     } else {
         strcpy(line, " DIR       ~D~elete  ~F~ilespec  ~L~og drive  ~M~ake"
                      "  ~R~ename  ~S~ort:");
         strcat(line, sort_names[sortmode]);
         strcat(line, "  e~X~ecute  ~Q~uit");
-        scr_menu(22, line);
-        scr_menu(23, " COMMANDS  ~+~ open branch   ~-~ close branch"
-                     "   ~F5~ read again");
-        scr_menu(24, " ~ENTER~ file window   ~\x18 \x19~ move   ~F1~ help");
+        r22 = line;
+        r23 = " COMMANDS  ~+~ open branch   ~-~ close branch"
+              "   ~F5~ read again";
+        r24 = " ~ENTER~ file window   ~\x18 \x19~ move   ~F1~ help";
     }
+    scr_menu(22, r22);
+    scr_menu(23, r23);
+    scr_menu(24, r24);
 }
 
 /* Draws the command rows again when a modifier key has gone down or

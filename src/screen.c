@@ -111,13 +111,17 @@ void scr_menu(int row, const char *s)
 {
     int col = 0, a = A_LABEL;
 
-    scr_fill(row, 0, A_LABEL, ' ', 80);
+#ifdef FAULTS
+    fault_note(F_MENU);
+#endif
+    /* each cell once: the text, then blanks to the end of the row */
     for (; *s && col < 80; s++) {
         if (*s == '~')
             a = a == A_LABEL ? A_KEY : A_LABEL;
         else
             scr_fill(row, col++, a, *s, 1);
     }
+    scr_fill(row, col, A_LABEL, ' ', 80 - col);
 }
 
 void scr_clear(void)

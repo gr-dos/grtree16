@@ -186,7 +186,9 @@ up, without another key being pressed. GR-Tree reads the BIOS's shift
 flags (0040:0017) each time it looks for a key and when the timer
 ticks, at most a tick (55 ms) later, and draws the three rows again
 only when the flags have changed. The rows are left alone while a
-prompt has them and in the viewers and editors.
+prompt has them and in the viewers and editors. Each row is written
+once, with its new text and the blanks after it, and not cleared
+first, so nothing shows between on a slow adapter.
 
 ### In both
 
@@ -551,6 +553,7 @@ byte-identical `grtree.exe`, which CI checks.
   that kind from then on fail, and the `count - 1` after it; the names
   are `open creat read short write close seek rename unlink gettime
   settime getattr setattr alloc lookup miss olddos find lost clock free`
+  and `menu`, which fails nothing and counts the command rows written
   (`src/dosx.c`). `GRTREE_FAULT` in the
   environment arms one before the program starts. The test build
   prints `with fault injection` after its version and is not released.
@@ -660,7 +663,10 @@ byte-identical `grtree.exe`, which CI checks.
   prompt and the viewer opened with a modifier held, whose rows are
   not drawn over, and the rows after each has gone. The script's
   `{MOD name}` stands for the keys, so the BIOS's own flags are read
-  only on a real keyboard: `docs/HARDWARE.md` step 19a.
+  only on a real keyboard: `docs/HARDWARE.md` step 19a. In the test
+  build the rows written are counted (`{CALLS menu file}`): three for
+  each change of the modifier keys or of the window, none when
+  nothing changed.
 - **Wide lines in the text editor** (`tests/run.sh`): a line of 8,191
   tabs and sixteen characters, which end on both sides of column
   65,535, and one of 9,000 tabs: the column shown and the characters
