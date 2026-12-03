@@ -100,7 +100,8 @@ a rename; to another drive it is a copy, then a delete.
 
 Nothing is destroyed without a question:
 
-- Deleting asks first, and asks again for a read-only file.
+- Deleting asks first, and asks again for a read-only file. A
+  read-only file that then cannot be deleted is made read-only again.
 - Copying or moving onto an existing file asks whether to replace it
   (Yes, No, All, or Esc to stop); a read-only file is never replaced.
 - A file is never copied or moved onto itself, also when the
@@ -112,7 +113,11 @@ Nothing is destroyed without a question:
 - A file being replaced stays as it is until its replacement is whole.
   A copy is written to a temporary file in the destination directory,
   `~GRTnnn.$$$`, given the source's time and attributes, and checked to
-  be the source's length once closed. Then the existing file is renamed
+  be the source's length once closed. The temporary file is created as
+  a new file (DOS 3.0 and later in one call, INT 21h 5Bh), so a file
+  that already has such a name is passed over, never written over;
+  if DOS cannot say whether a name is free, the copy fails instead.
+  Then the existing file is renamed
   aside, also to a `~GRTnnn.$$$`, the new one is renamed into place,
   and the old one is deleted. A move deletes its source only after all
   of that, and a move on one drive sets the existing file aside in the
@@ -292,7 +297,7 @@ byte-identical `grtree.exe`, which CI checks.
   `{FAULT name nth count}` in the keystrokes makes the nth DOS call of
   that kind from then on fail, and the `count - 1` after it; the names
   are `open creat read short write close seek rename unlink gettime
-  settime getattr setattr alloc` (`src/dosx.c`). `GRTREE_FAULT` in the
+  settime getattr setattr alloc lookup miss olddos` (`src/dosx.c`). `GRTREE_FAULT` in the
   environment arms one before the program starts. The test build
   prints `with fault injection` after its version and is not released.
   Covered: a copy onto an existing file failing at each step (create,
@@ -302,7 +307,11 @@ byte-identical `grtree.exe`, which CI checks.
   file left; a move on one drive whose rename fails; a move to another
   drive failing at each step, including deleting the source; each of
   those when undoing fails too, where the old contents must be in the
-  file the message names; the viewer when the length or the text cannot
+  file the message names; temporary names that files already have,
+  which must be left alone, also by the DOS 2 way of creating them and
+  when DOS cannot say whether a name is free; a read-only file whose
+  deletion fails, by `D` and as the source of a move, which keeps all
+  its attributes, and the message when they cannot be put back; the viewer when the length or the text cannot
   be read; the hex editor on a page that is not read or half read,
   where only read bytes may change; a save that fails after the first
   write and is undone, then discarded or saved again; one that cannot

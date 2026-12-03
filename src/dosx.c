@@ -35,7 +35,10 @@ static int dos_major;
 
 static const char *const fault_names[F_COUNT] = {
     "open", "creat", "read", "short", "write", "close", "seek", "rename",
-    "unlink", "gettime", "settime", "getattr", "setattr", "alloc"
+    "unlink", "gettime", "settime", "getattr", "setattr", "alloc",
+    /* lookup: dos_lookup fails; miss: it says a file is not there
+     * whatever is; olddos: x_creatnew does what it does on DOS 2 */
+    "lookup", "miss", "olddos"
 };
 static unsigned fault_nth[F_COUNT], fault_count[F_COUNT];
 
@@ -232,10 +235,64 @@ int x_open(const char *path, unsigned mode, int *h)
     return _dos_open(path, mode, h) ? -1 : 0;
 }
 
-int x_creat(const char *path, int *h)
+/* errno for the error code of a DOS call made with int86 */
+static void set_errno(unsigned code)
 {
+    errno = code == 2 || code == 3 || code == 18 ? ENOENT :
+            code == 4 ? EMFILE : EACCES;
+}
+
+int dos_lookup(const char *path)
+{
+    union REGS r;
+
+    FAULT(F_LOOKUP, -1);
+#ifdef FAULTS
+    if (fault(F_MISS))
+        return 0;
+#endif
+    r.x.ax = 0x4300;
+    r.x.dx = (unsigned)path;
+    int86(0x21, &r, &r);
+    if (!r.x.cflag)
+        return 1;
+    /* "file not found" and "no more files" alone mean it is not there;
+     * "path not found", "access denied" and the rest do not */
+    if (r.x.ax == 2 || r.x.ax == 18)
+        return 0;
+    set_errno(r.x.ax);
+    return -1;
+}
+
+int x_creatnew(const char *path, int *h)
+{
+    union REGS r;
+    int old = dos_major < 3, k;
+
     FAULT(F_CREAT, -1);
-    return _dos_creat(path, _A_NORMAL, h) ? -1 : 0;
+#ifdef FAULTS
+    if (fault(F_OLDDOS))
+        old = 1;
+#endif
+    if (old) {
+        /* nothing else runs between the two calls on DOS 2 */
+        k = dos_lookup(path);
+        if (k)
+            return k;
+        return _dos_creat(path, _A_NORMAL, h) ? -1 : 0;
+    }
+    r.h.ah = 0x5B;
+    r.x.cx = 0;
+    r.x.dx = (unsigned)path;
+    int86(0x21, &r, &r);
+    if (!r.x.cflag) {
+        *h = (int)r.x.ax;
+        return 0;
+    }
+    if (r.x.ax == 80)       /* file exists */
+        return 1;
+    set_errno(r.x.ax);
+    return -1;
 }
 
 int x_read(int h, void __far *buf, unsigned n, unsigned *got)

@@ -109,7 +109,14 @@ long dos_size(int h);
 /* File calls: 0, or -1 with errno set.  x_write fails, with ENOSPC, if
  * not every byte was written; x_close closes the handle either way. */
 int  x_open(const char *path, unsigned mode, int *h);
-int  x_creat(const char *path, int *h);
+/* Creates a file that must not be there yet, and never truncates one:
+ * 0, 1 if the name is taken, or -1.  DOS 3.0 and later create it in
+ * one call (INT 21h 5Bh); DOS 2 looks first, and creates the file only
+ * if DOS says there is none. */
+int  x_creatnew(const char *path, int *h);
+/* Whether the path is there: 1, 0 if DOS says it is not, and -1 with
+ * errno set if DOS could not say (a bad path, a drive not ready). */
+int  dos_lookup(const char *path);
 int  x_read(int h, void __far *buf, unsigned n, unsigned *got);
 int  x_write(int h, const void __far *buf, unsigned n);
 int  x_close(int h);
@@ -128,7 +135,8 @@ int  same_file(const char *a, const char *b);
 /* Fault injection, in the test build only (dosx.c). */
 enum {
     F_OPEN, F_CREAT, F_READ, F_SHORT, F_WRITE, F_CLOSE, F_SEEK, F_RENAME,
-    F_UNLINK, F_GETTIME, F_SETTIME, F_GETATTR, F_SETATTR, F_ALLOC, F_COUNT
+    F_UNLINK, F_GETTIME, F_SETTIME, F_GETATTR, F_SETATTR, F_ALLOC,
+    F_LOOKUP, F_MISS, F_OLDDOS, F_COUNT
 };
 /* Arms "name [nth [count]]"; -1 if there is no fault of that name. */
 int  fault_arm(const char *spec);

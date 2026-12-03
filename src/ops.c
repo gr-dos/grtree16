@@ -95,8 +95,10 @@ static int resolve(const char *in, char *out)
  * A file that is already at the destination is not touched until the
  * one to replace it is whole.  A copy is written to a temporary file
  * in the destination directory (~GRTnnn.$$$), with the source's time
- * and attributes, and its length is checked once it is closed.  Only
- * then is the existing file renamed aside, to another ~GRTnnn.$$$, and
+ * and attributes, and its length is checked once it is closed.  The
+ * temporary file is created as a new file (x_creatnew), so a file
+ * already there under such a name, kept after an earlier failure, is
+ * never written over.  Only then is the existing file renamed aside, to another ~GRTnnn.$$$, and
  * the new one renamed into place; a move deletes its source after
  * that, and the file set aside goes last.  If a step fails, the ones
  * before it are undone: the new file is removed and the old one
@@ -117,23 +119,67 @@ static void reason(const char *stage)
         why = crit_error || !stage ? dos_error() : stage;
 }
 
-/* An unused name ~GRTnnn.$$$ in the directory of the path. */
-static int scratch_name(const char *path, char *out)
+/* The nth name ~GRTnnn.$$$ in the directory of the path. */
+static void scratch_at(const char *path, char *out, unsigned n)
 {
     char *name;
-    unsigned i;
 
     strcpy(out, path);
     name = strrchr(out, '\\') + 1;
     strcpy(name, "~GRT000.$$$");
+    name[4] = (char)('0' + n / 100);
+    name[5] = (char)('0' + n / 10 % 10);
+    name[6] = (char)('0' + n % 10);
+}
+
+/* Creates a new file ~GRTnnn.$$$ in the directory of the path.  A
+ * name is passed over only when DOS says a file has it; a file that
+ * is there, perhaps one kept after an earlier failure, is never
+ * opened or truncated. */
+static int scratch_create(const char *path, char *out, int *h)
+{
+    unsigned i;
+    int k;
+
     for (i = 0; i < 1000; i++) {
-        name[4] = (char)('0' + i / 100);
-        name[5] = (char)('0' + i / 10 % 10);
-        name[6] = (char)('0' + i % 10);
-        if (!exists(out))
+        scratch_at(path, out, i);
+        k = x_creatnew(out, h);
+        if (k == 0)
             return 0;
+        if (k < 0) {
+            reason((const char *)0);
+            return -1;
+        }
     }
     why = "No name is free for a temporary file";
+    return -1;
+}
+
+/* Renames the existing file dst to a ~GRTnnn.$$$ no file has.  DOS
+ * does not rename onto a file, so none is replaced here either; a
+ * name that turns out to be taken after all is passed over. */
+static int set_aside(const char *dst, char *aside)
+{
+    unsigned i;
+    int k, e;
+
+    for (i = 0; i < 1000; i++) {
+        scratch_at(dst, aside, i);
+        k = dos_lookup(aside);
+        if (k < 0)
+            break;
+        if (k)
+            continue;
+        if (x_rename(dst, aside) == 0)
+            return 0;
+        e = errno;
+        if (dos_lookup(aside) != 1) {
+            errno = e;
+            break;
+        }
+    }
+    reason("The existing file cannot be set aside");
+    aside[0] = 0;
     return -1;
 }
 
@@ -156,10 +202,10 @@ static void restore(const char *aside, const char *dst)
     }
 }
 
-/* Copies src to the new file tmp, with its time and attributes, and
- * checks that the copy, closed, is the source's length.  On failure
- * tmp is removed. */
-static int copy_data(const char *src, const char *tmp)
+/* Copies src to a new temporary file in dst's directory, whose name
+ * goes to tmp, with its time and attributes, and checks that the copy,
+ * closed, is the source's length.  On failure the file is removed. */
+static int copy_data(const char *src, const char *dst, char *tmp)
 {
     int in = -1, out = -1, made = 0;
     unsigned n, date, time, a;
@@ -173,9 +219,8 @@ static int copy_data(const char *src, const char *tmp)
         reason("The source cannot be read");
         goto fail;
     }
-    if (x_creat(tmp, &out)) {
+    if (scratch_create(dst, tmp, &out)) {
         out = -1;
-        reason((const char *)0);
         goto fail;
     }
     made = 1;
@@ -242,11 +287,31 @@ fail:
     return -1;
 }
 
+/* Deletes a file, which may be read-only.  If it cannot be deleted
+ * it keeps its attributes: the read-only one, which has to go first,
+ * is put back, and the user is told if that fails.  errno and the
+ * critical error are the deletion's either way. */
 static int del_file(const char *path, unsigned a)
 {
-    if ((a & _A_RDONLY) && x_setattr(path, a & (_A_HIDDEN | _A_SYSTEM | _A_ARCH)))
+    int e, c;
+
+    a &= _A_RDONLY | _A_HIDDEN | _A_SYSTEM | _A_ARCH;
+    if (!(a & _A_RDONLY))
+        return x_unlink(path);
+    if (x_setattr(path, a & ~_A_RDONLY))
         return -1;
-    return x_unlink(path);
+    if (x_unlink(path) == 0)
+        return 0;
+    e = errno;
+    c = crit_error;
+    if (x_setattr(path, a)) {
+        stale = 1;
+        notify("Not deleted, and no longer read-only: "
+               "its attributes could not be put back", path);
+    }
+    errno = e;
+    crit_error = c;
+    return -1;
 }
 
 /* Copies or moves one file.  0 done, 1 left alone, -1 failed, -2 the
@@ -296,12 +361,10 @@ static int transfer(const char *src, const char *dst, int move, int *all)
     }
     /* on one drive a move is a rename; anything else is a copy first */
     renames = move && ch_up(src[0]) == ch_up(dst[0]);
-    if (!renames && (scratch_name(dst, tmp) || copy_data(src, tmp)))
+    if (!renames && copy_data(src, dst, tmp))
         return -1;
     aside[0] = 0;
-    if (there && (scratch_name(dst, aside) || x_rename(dst, aside))) {
-        reason("The existing file cannot be set aside");
-        aside[0] = 0;
+    if (there && set_aside(dst, aside)) {
         if (!renames)
             discard(tmp);
         return -1;
@@ -316,7 +379,6 @@ static int transfer(const char *src, const char *dst, int move, int *all)
     if (move && !renames && del_file(src, sa)) {
         /* the source stays, so the copy goes and the old file returns */
         reason("The source cannot be deleted");
-        x_setattr(src, sa & (_A_RDONLY | _A_HIDDEN | _A_SYSTEM | _A_ARCH));
         discard(dst);
         if (!exists(dst))
             restore(aside, dst);
@@ -436,6 +498,7 @@ void op_delete(int tagged)
     }
     if (ask(l1, "", yes_no, "YN") != 'Y')
         return;
+    stale = 0;
     for (i = tagged ? 0 : fcur; i < fcount; ) {
         if (tagged && !flist[i].tag) {
             i++;
@@ -468,6 +531,11 @@ void op_delete(int tagged)
             break;
         if (!tagged || key_break())
             break;
+    }
+    /* a file's attributes are not what the list has: read it again */
+    if (stale) {
+        cur_changed();
+        files_load();
     }
     files_seek(keep);
     disk_stat();

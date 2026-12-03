@@ -57,6 +57,9 @@ mcopy -i b.img one.txt ::T/ONE.TXT
 mcopy -i b.img two.txt ::T/TWO.TXT
 mcopy -i b.img three.txt ::T/THREE.TXT
 mattrib -i b.img +h -a ::T/THREE.TXT
+# a temporary name already taken where a copy will be made
+printf 'kept from an earlier failure\r\n' > kept.txt
+mcopy -i b.img kept.txt '::T/SUB/~GRT000.$$$'
 mcopy -i b.img one.txt ::T/ZRO.TXT
 mattrib -i b.img +r ::T/ZRO.TXT
 
@@ -169,7 +172,9 @@ has 1F 'Replace the existing file?'
 hasnt 1G 'Cannot'
 check "the file was replaced" b_same T/NEW.TXT two.txt
 check "no temporary file is left" sh -c '
-    ! mdir -i b.img -a -b ::T ::T/SUB | grep -q "~GRT"'
+    ! mdir -i b.img -a -b ::T ::T/SUB | grep "~GRT" | grep -qv "SUB/~GRT000"'
+check "a file that had a temporary name was passed over (INT 21h 5Bh)" \
+    b_same 'T/SUB/~GRT000.$$$' kept.txt
 
 # a read-only file: its copy is renamed into place read-only
 hasnt 1M 'Cannot'

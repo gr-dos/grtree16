@@ -124,6 +124,23 @@ mmd -i fd.img ::F ::G
 mcopy -i fd.img old.txt ::F/OLD.TXT
 mcopy -i fd.img old.txt ::G/OLD.TXT
 mcopy -i fd.img old.txt ::KEEP.DAT
+# temporary names already taken, by files that must not be touched
+printf 'kept from an earlier failure\r\n' > kept.txt
+for d in S1 S2 S3; do
+    mkdir c/Z/$d
+    cp -p new.txt c/Z/$d/SRC.TXT
+    cp old.txt c/Z/$d/OLD.TXT
+    cp kept.txt "c/Z/$d/~GRT000.\$\$\$"
+    cp kept.txt "c/Z/$d/~GRT001.\$\$\$"
+done
+# read-only files that will not be deleted
+mkdir c/Z/MV
+mmd -i fd.img ::DR ::MR
+mcopy -i fd.img old.txt ::DR/R.TXT
+mcopy -i fd.img old.txt ::DR/R2.TXT
+mattrib -i fd.img +r +s ::DR/R.TXT ::DR/R2.TXT
+mcopy -i fd.img old.txt ::MR/SRC.TXT
+mattrib -i fd.img +r +h ::MR/SRC.TXT
 mmd -i fd.img ::RO
 mcopy -i fd.img old.txt ::RO/RO.TXT
 mattrib -i fd.img +r ::RO/RO.TXT
@@ -449,6 +466,35 @@ keys 55 <<'EOS'
 {ENTER}cRO2.TXT{ENTER}{SNAP C:\S55A.TXT}
 EOS
 
+# --- temporary names that files already have are passed over
+keys 70 <<'EOS'
+{ENTER}{DOWN}cOLD.TXT{ENTER}y{SNAP C:\S70A.TXT}
+EOS
+# --- the same as DOS 2 does it; and when DOS cannot say if a name is free
+keys 71 <<'EOS'
+{ENTER}{DOWN}{FAULT olddos 1 99}
+{FAULT lookup 1}cOLD.TXT{ENTER}y{SNAP C:\S71A.TXT}{ESC}
+cOLD.TXT{ENTER}y{SNAP C:\S71B.TXT}
+EOS
+# --- the name to set a file aside to: DOS cannot say; and a name that
+# looked free and was not
+keys 72 <<'EOS'
+{ENTER}{DOWN}
+{FAULT lookup 1}cOLD.TXT{ENTER}y{SNAP C:\S72A.TXT}{ESC}
+{FAULT miss 1}cOLD.TXT{ENTER}y{SNAP C:\S72B.TXT}
+EOS
+# --- a read-only file that cannot be deleted stays read-only; and
+# when that cannot be put back either
+keys 73 <<'EOS'
+{ENTER}{FAULT unlink 1}dyy{SNAP C:\S73A.TXT}{ESC}
+{DOWN}{FAULT unlink 1}{FAULT setattr 2}dyy{SNAP C:\S73B.TXT}{ESC}
+{SNAP C:\S73C.TXT}{ESC}{SNAP C:\S73D.TXT}
+EOS
+# --- the same for the source of a move to another drive
+keys 74 <<'EOS'
+{ENTER}{FAULT unlink 1}mC:\Z\MV{ENTER}{SNAP C:\S74A.TXT}{ESC}
+EOS
+
 # --- little memory: a short file list and the 4 KB buffer, used, and
 # taken again after a command; and enough for the whole list
 keys 61 <<'EOS'
@@ -566,6 +612,16 @@ grtree --keys=K54.TXT C:\Z\DEV
 call rc 54
 grtree --keys=K55.TXT A:\RO
 call rc 55
+grtreef --keys=K70.TXT C:\Z\S1
+call rc 70
+grtreef --keys=K71.TXT C:\Z\S2
+call rc 71
+grtreef --keys=K72.TXT C:\Z\S3
+call rc 72
+grtreef --keys=K73.TXT A:\DR
+call rc 73
+grtreef --keys=K74.TXT A:\MR
+call rc 74
 hog 100 C:\GRTREE.EXE --keys=K61.TXT C:\BIG >o60.txt
 call rc 60
 hog 300 C:\GRTREE.EXE --keys=K61.TXT C:\BIG
@@ -1172,6 +1228,58 @@ figure 55A Directory Files 2
 check "step 55: a read-only file is copied whole" fd_same RO/RO2.TXT old.txt
 attr_is RO/RO2.TXT AR
 fd_no_temp RO
+
+# F9: temporary names.  kept DIR: the two files that had the first two
+# names are as they were, and no other temporary file is left
+kept() {
+    if cmp -s kept.txt "c/Z/$1/~GRT000.\$\$\$" &&
+            cmp -s kept.txt "c/Z/$1/~GRT001.\$\$\$" &&
+            [ "$(ls "c/Z/$1" | grep -c '^~GRT')" = 2 ]; then
+        ok
+    else
+        not_ok "$1: the files with temporary names are not as they were"
+        ls -l "c/Z/$1" | sed 's/^/    /'
+    fi
+}
+rc 70 0
+hasnt 70A 'Cannot'
+figure 70A Directory Files 4
+check "step 70: the file was replaced" cmp -s new.txt c/Z/S1/OLD.TXT
+kept S1
+rc 71 0
+has 71A 'Cannot copy SRC.TXT'
+has 71A 'Access denied'
+hasnt 71B 'Cannot'
+check "step 71: the file was replaced, as on DOS 2" cmp -s new.txt c/Z/S2/OLD.TXT
+kept S2
+rc 72 0
+has 72A 'Cannot copy SRC.TXT'
+has 72A 'The existing file cannot be set aside'
+hasnt 72B 'Cannot'
+check "step 72: the file was replaced" cmp -s new.txt c/Z/S3/OLD.TXT
+kept S3
+
+# F10: a read-only file that is not deleted
+rc 73 0
+has 73A 'Cannot delete R.TXT'
+has 73A 'Access denied'
+has 73B 'Not deleted, and no longer read-only: its attributes could not be put back'
+has 73B 'A:\DR\R2.TXT'
+has 73C 'Cannot delete R2.TXT'
+has 73C 'Access denied'
+has 73D 'R.SA'
+has 73D '..SA'
+check "step 73: the files are whole" sh -c '
+    mcopy -n -i fd.img ::DR/R.TXT r1.cmp && cmp -s r1.cmp old.txt &&
+    mcopy -n -i fd.img ::DR/R2.TXT r2.cmp && cmp -s r2.cmp old.txt'
+attr_is DR/R.TXT ASR
+attr_is DR/R2.TXT AS
+rc 74 0
+has 74A 'Cannot move SRC.TXT'
+has 74A 'The source cannot be deleted'
+check "step 74: the source is whole" fd_same MR/SRC.TXT old.txt
+attr_is MR/SRC.TXT AHR
+check "step 74: the copy was removed" sh -c '[ -z "$(ls c/Z/MV)" ]'
 
 # F8: little memory.  The capacity the help screen gives is the one
 # the directory is cut short at.
