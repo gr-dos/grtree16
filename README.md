@@ -310,10 +310,17 @@ and `T` to text, whichever the file was taken for.
   tab, line feed, form feed, carriage return, the end-of-file mark
   (1Ah) and escape, or 7Fh. Its name does not matter. An empty file is
   text, and so is one whose first binary byte comes later: press `H`.
-- Nothing can be changed in a file opened with `V`. The hex display
-  there has the editor's keys for moving and `G` to go to an offset,
-  and none for editing or saving; the file is only ever opened for
-  reading.
+- Nothing can be changed in a file opened with `V`; the file is only
+  ever opened for reading.
+- The hex display there is a viewer, as the text one is, and has no
+  cursor: no byte is picked out, and the top line has the offset of
+  the first row shown. Up and Down move the display one row of 16
+  bytes, PgUp and PgDn a page less a row (20 rows), Home and End go
+  to the first and the last page, and `G` (or `F5`) asks for an
+  offset and brings its row to the top. Left and Right do nothing.
+  The last page ends with the file's last row, so nothing moves the
+  display past it, and a file that fits the page does not move. A
+  cursor on a byte, moved byte by byte, is the hex editor's: `E`.
 
 `E` opens a text file in the text editor (below) and any other file in
 the hex editor; text is told from binary as `V` tells it, by the
@@ -631,7 +638,12 @@ byte-identical `grtree.exe`, which CI checks.
   is byte for byte what it was; `V` on text with an escape, an
   end-of-file mark and line-drawing characters, and on an empty file,
   which open as text; and `H` from a text file, where `E` does not
-  edit either.
+  edit either. The hex display's moving: a row and a page at a time
+  both ways, both ends, the last page ending with the file's last
+  row, offsets inside and past the file, with the offset in the top
+  line and the first and last rows shown checked each time; no cell
+  in the cursor's colours; an empty file and one shorter than a page;
+  and the hex editor's cursor on a byte, as before.
 - **The text editor** (`tests/run.sh`): `E` on a binary file and on a
   text file too large for memory, which open in the hex editor; an
   empty file typed into and saved; a file opened and left, whose bytes
