@@ -32,7 +32,7 @@ Keys in the file window
   Space, T, U  Tag or untag a file.  W  Tags by wildcard.
   C  Copies.   M  Moves.   D  Deletes.   R  Renames.
   A  Changes attributes, for example +R or -A +H.
-  V  Views the file.                 E  Edits the file in hex.
+  V  Views the file.                 E  Edits the file.
   Ctrl with C, M, D or A does the same to every tagged file.
   Ctrl+T tags every file, Ctrl+U untags them, Ctrl+W untags by
   wildcard.
@@ -64,7 +64,15 @@ Notes
 
   V shows a text file as text and any other file in hex, which it
   tells by the file's first bytes; H and T change between the two,
-  and nothing can be changed there. E opens the hex editor.
+  and nothing can be changed there. E opens a text file in the text
+  editor and any other file in the hex editor.
+
+  The text editor inserts what is typed. Enter breaks the line,
+  Backspace and Del delete, Ctrl+Y deletes the line, Ctrl+PgUp and
+  Ctrl+PgDn go to the start and the end, F2 saves, and Esc asks
+  whether to save. The file must fit in memory, at most about 60 KB;
+  a larger one opens in the hex editor. A save writes a new file and
+  then puts it in the old one's place.
 
   The hex editor overwrites bytes and never changes a file's length.
   Tab moves between the hex and text columns, G or F5 goes to an
@@ -83,7 +91,7 @@ Notes
   floppies and network drives are read every time. Running a command
   empties the cache.
 
-  While a command runs, GRTREE keeps about 52 KB of memory. If
+  While a command runs, GRTREE keeps about 57 KB of memory. If
   GRTREE_VIEW or GRTREE_EDIT is set to a program's name, F3 and F4
   run it on the file at the cursor, for example SET GRTREE_EDIT=TICO.
 

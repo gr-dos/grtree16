@@ -8,12 +8,12 @@ written from scratch in C with
 [libc16](https://github.com/gr-dos/libc16). It shares no code with
 XTree and does not try to match it key for key.
 
-`grtree.exe` is a small-model, real-mode executable of about 33 KB that
+`grtree.exe` is a small-model, real-mode executable of about 39 KB that
 uses 8086 instructions only, so it runs on an 8088, an 8086 or a NEC V20
 as well as anything later. It needs DOS 2.0 and an 80-column text
-display (MDA, Hercules, CGA, EGA or VGA). With 117 KB of free
-conventional memory it has its full file list, and with 133 KB its
-cache of directories as well; it starts with as little as 59 KB, and
+display (MDA, Hercules, CGA, EGA or VGA). With 122 KB of free
+conventional memory it has its full file list, and with 138 KB its
+cache of directories as well; it starts with as little as 64 KB, and
 uses no EMS or XMS.
 
 ## Usage
@@ -133,7 +133,7 @@ Letters work in either case. `F1` shows this list in the program.
 | `R` | rename the file |
 | `A` | change attributes: `+R`, `-A +H`, ... |
 | `V` | view the file: text as text, any other file in hex |
-| `E` | edit the file in hex |
+| `E` | edit the file: text in the text editor, any other file in hex |
 | `F3`, `F4` | view, edit with an external program if one is set (below) |
 | `F5` | read the directory again |
 | Ctrl+`C`, Ctrl+`M`, Ctrl+`D`, Ctrl+`A` | copy, move, delete, change the attributes of every tagged file |
@@ -265,7 +265,11 @@ and `T` to text, whichever the file was taken for.
   and none for editing or saving; the file is only ever opened for
   reading.
 
-`E` opens the hex editor. Type hex digits to overwrite bytes; Tab moves
+`E` opens a text file in the text editor (below) and any other file in
+the hex editor; text is told from binary as `V` tells it, by the
+file's first bytes and not its name.
+
+In the hex editor, type hex digits to overwrite bytes; Tab moves
 to the text column, where what you type overwrites bytes as characters.
 `G` (or `F5`, also while editing) goes to an offset. Editing only
 overwrites: bytes are not inserted or removed, and the file's length
@@ -286,6 +290,49 @@ memory can be viewed and edited. Up to 800 changed bytes are held
 between saves; after that GR-Tree asks you to save before changing
 more. A read-only file is not edited.
 
+### Editing text
+
+`E` on a text file opens it in a full-screen editor: 23 lines of the
+file, with the line and column at the top.
+
+| Key | Does |
+|---|---|
+| Arrows, PgUp, PgDn | move |
+| Home, End | the start, the end of the line |
+| Ctrl+PgUp, Ctrl+PgDn (or Ctrl+Home, Ctrl+End) | the start, the end of the file |
+| a character, Tab | is inserted at the cursor |
+| Enter | breaks the line |
+| Backspace, Del | delete the character before, at the cursor; at the start or the end of a line they join it to its neighbour |
+| Ctrl+`Y` | deletes the line |
+| `F2` | saves |
+| Esc | leaves; with changes not saved it asks whether to save them, discard them or go on |
+
+- Typing inserts; there is no overwrite mode, search, or copying of
+  text. A line longer than the screen is not wrapped: the display moves
+  sideways with the cursor. Tabs go to every eighth column.
+- The file's bytes are kept as they are. A line ends at a line feed,
+  with or without a carriage return before it, and each line keeps the
+  ending it had; Enter puts in both. An end-of-file mark (1Ah) is an
+  ordinary character. Opening a file and leaving it does not write it,
+  and saving it unchanged writes the same bytes.
+- The whole file is in memory, in a block taken from DOS while the
+  editor is open: what DOS has to spare, at most 64 KB less the 1 KB
+  kept to type into. If that is not enough, the directory cache gives
+  up its memory first and starts empty afterwards. A text file that
+  still does not fit (more than about 60 KB, or less with little
+  memory free) opens in the hex editor after a message, and so does
+  any file when DOS has nothing to spare. When the memory is full, the
+  editor says so and takes no more characters.
+- A save writes the text to a new file in the same directory,
+  `~GRTnnn.$$$`, and only when that is whole sets the old file aside,
+  renames the new one into its place and deletes the old one, as a
+  copy onto an existing file does. If a step fails the file is as it
+  was and the changes are still there to save again. Saving therefore
+  needs room on the disk for both. The saved file keeps its hidden and
+  system attributes and has the archive attribute set.
+- A read-only file is not opened.
+- `F4` opens the same editors when `GRTREE_EDIT` is not set.
+
 ### Running programs
 
 `X` asks for a command, starting with the file's name if it is a
@@ -295,7 +342,7 @@ in. Afterwards GR-Tree waits for a key, then shows the tree and the
 file window as they were, with the directory's files read again.
 
 While the command runs GR-Tree gives its file list, buffers and cache
-back to DOS and keeps about 52 KB (its code, the tree and the stack), so the
+back to DOS and keeps about 57 KB (its code, the tree and the stack), so the
 program gets the rest of conventional memory. Directories the command
 made or removed appear in the tree after `F5` on their parent.
 
@@ -319,7 +366,7 @@ Without the variables `F3` and `F4` do what `V` and `E` do.
 - The file window holds one directory, up to 2,000 files (fewer if
   memory is short). A directory with more is shown as far as the list
   goes, with a `+` after the counts; narrow it with `F`.
-- Memory: about 52 KB for the program, plus up to 46 KB for the file
+- Memory: about 57 KB for the program, plus up to 46 KB for the file
   list, 16 KB for the copy and view buffer and 16 KB for the directory
   cache, taken from DOS at the start. With less than 64 KB free the
   buffer is 4 KB and the list is what fits, down to 6 KB in all, and
@@ -497,6 +544,18 @@ byte-identical `grtree.exe`, which CI checks.
   end-of-file mark and line-drawing characters, and on an empty file,
   which open as text; and `H` from a text file, where `E` does not
   edit either.
+- **The text editor** (`tests/run.sh`): `E` on a binary file and on a
+  text file too large for memory, which open in the hex editor; an
+  empty file typed into and saved; a file opened and left, whose bytes
+  and time are unchanged; a 100-character line, shown at its end and
+  at its start; inserting, deleting, joining and breaking lines and
+  deleting a line, with the file compared byte for byte afterwards and
+  its new size in the list; bare line feeds kept; changes discarded;
+  on the floppy image a hidden file, hidden after the save, and a
+  read-only one, not opened; and, in the test build, a save failing
+  when the new file is created, when it is written and when it is
+  renamed into place, with the file as it was each time and no
+  temporary file left.
 - **Little memory** (also `tests/run.sh`): `build/hog.exe`
   (`tests/hog.c`) takes all of DOS's memory but what `grtree.exe`
   needs to load and a given amount more, then runs it. Covered: too

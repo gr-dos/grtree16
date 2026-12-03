@@ -430,7 +430,7 @@ static void draw_menu(void)
     char line[100];
 
     if (mode) {
-        scr_menu(22, " FILE  ~A~ttrib  ~C~opy  ~D~elete  ~E~dit hex  ~F~ilespec"
+        scr_menu(22, " FILE  ~A~ttrib  ~C~opy  ~D~elete  ~E~dit  ~F~ilespec"
                      "  ~L~og drive  ~M~ove  ~R~ename");
         strcpy(line, "       ~S~ort:");
         strcat(line, sort_names[sortmode]);
@@ -477,7 +477,7 @@ static const char *const help_text[] = {
     "  M  make a directory                   C  copy       M  move",
     "  D  remove it (when empty)             D  delete     R  rename",
     "  R  rename it                          A  attributes (+R -A ...)",
-    "  F5 read the branch again              V  view       E  edit in hex",
+    "  F5 read the branch again              V  view       E  edit       ",
     "                                        W  tag by wildcard",
     "Both",
     "  F  which files to show (*.TXT)        Ctrl with A C D M works on every",
@@ -487,7 +487,7 @@ static const char *const help_text[] = {
     "  X  run a program or DOS command",
     "  Q  quit                             Tags last until the directory",
     "                                      is left or read again.",
-    "V shows text as text, other files in hex: H hex, T text, G go to offset.",
+    "V shows and E edits text as text, other files in hex. F2 saves.",
     "F3 and F4 view and edit with the programs named by the environment",
     "variables GRTREE_VIEW and GRTREE_EDIT, or as V and E do if not set."
 };
@@ -676,17 +676,28 @@ static void tag_wild(int on)
 static void view(int edit)
 {
     char path[PATHMAX + 16], name[13];
+    int r;
 
     if (!fcount)
         return;
     files_name(fcur, name);
     path_join(path, curpath, name);
     header_gone();
-    /* a save changes the file's time */
-    if (view_file(path, edit)) {
+    /* E: a text file in the text editor, any other in the hex editor */
+    r = edit ? edit_file(path) : 0;
+    if (!edit || r < 0)
+        r = view_file(path, edit);
+    /* a save changes the file's time, and its size if it is text */
+    if (r) {
         cache_drop(curpath, 0);
-        files_refresh(name);
+        if (r == 2) {
+            cur_changed();
+            files_load();
+        } else {
+            files_refresh(name);
+        }
         files_seek(name);
+        dirty = D_ALL;
     }
 }
 
@@ -896,7 +907,7 @@ static void usage(FILE *fp)
     fputs(
         "Usage: grtree [OPTION]... [DIRECTORY]\n"
         "GR-Tree: browse a drive's directories and files, and copy, move,\n"
-        "rename, delete, view, edit in hex and run them, from the keyboard.\n"
+        "rename, delete, view, edit and run them, from the keyboard.\n"
         "Starts in DIRECTORY, or in the current directory. F1 lists the keys.\n"
         "\n"
         "  -m, --mono       monochrome display on a colour adapter\n"

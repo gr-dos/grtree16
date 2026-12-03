@@ -43,9 +43,12 @@ has not been run yet for version 0.01.
 | 11c | Copy a file to `NUL`, then to `PRN.TXT` | "The destination is a DOS device, not a file"; nothing printed |
 | 12 | `D` on a file, then on a read-only file (`ATTRIB +R`) | one question, then two; No at either keeps the file |
 | 13 | `V` on a text file larger than 64 KB; End, PgUp, Home | the last lines, then back; no long waits |
-| 14 | `E` on a copy of a file: change a byte in hex and one in text, `F2`, Esc, Esc; then `FC /B` or `COMP` against the original | exactly those two bytes differ |
+| 14 | `E` on a copy of a binary file: change a byte in hex and one in text, `F2`, Esc, Esc; then `FC /B` or `COMP` against the original | exactly those two bytes differ |
 | 15 | `E`, change a byte, Esc, `N` | the file is unchanged |
-| 16 | `X` `MEM` (or `CHKDSK`) | free memory is about 52 KB, plus what the command processor run for the command takes, less than at the DOS prompt; a key returns to the same tree and file |
+| 15a | `E` on a copy of `AUTOEXEC.BAT` or another text file: type a line, delete one with Ctrl+`Y`, `F2`, Esc; `TYPE` the file | the text editor, not hex; typing keeps up with the keys; the file has exactly those changes |
+| 15b | `E` on a text file of 30 KB or more: PgDn through it, Ctrl+PgDn, Ctrl+PgUp | note how long each takes on this machine |
+| 15c | `E` on an `.EXE` file, and `V` on it | the hex editor; the hex display with no editing |
+| 16 | `X` `MEM` (or `CHKDSK`) | free memory is about 57 KB, plus what the command processor run for the command takes, less than at the DOS prompt; a key returns to the same tree and file |
 | 17 | `X` on a large program, for example an editor | it runs; GR-Tree returns with the directory shown again |
 | 18 | `M`, `R`, `D` in the tree on a scratch directory | made, renamed, removed; `D` on a directory with files is refused |
 | 19 | Ctrl+Break and Ctrl+`C` in the tree | nothing happens; the program does not end |

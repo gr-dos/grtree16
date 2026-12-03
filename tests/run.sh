@@ -83,7 +83,8 @@ while [ $i -le 520 ]; do
 done
 
 # files larger than the program's buffers, and than a 64 KB segment
-awk 'BEGIN { for (i = 0; i < 100000; i++) printf "%c", 65 + i % 26 }' \
+# (a byte that text does not have, so that E opens the hex editor)
+awk 'BEGIN { for (i = 0; i < 100000; i++) printf "%c", i == 600 ? 1 : 65 + i % 26 }' \
     > c/V/BIN.DAT
 cp c/V/BIN.DAT bin.orig
 head -c 1500000 /dev/zero > c/V/FULL.DAT
@@ -105,7 +106,8 @@ mattrib -i fd.img +r ::DEL/RO.TXT ::DEL/RO2.TXT ::DEL/RO3.TXT
 for f in X1 X2 X3; do
     mcopy -i fd.img c/T/ONE.TXT ::ATT/$f.TXT
 done
-mcopy -i fd.img c/T/THREE.TXT ::HEX/R.DAT
+{ printf '\001'; cat c/T/THREE.TXT; } > r.dat
+mcopy -i fd.img r.dat ::HEX/R.DAT
 mattrib -i fd.img +r ::HEX/R.DAT
 
 # A directory for each step that replaces a file: SRC.TXT, the newer
@@ -146,7 +148,7 @@ mcopy -i fd.img old.txt ::RO/RO.TXT
 mattrib -i fd.img +r ::RO/RO.TXT
 
 # files for the viewer's and the hex editor's failures
-awk 'BEGIN { for (i = 0; i < 1000; i++) printf "%c", 65 + i % 26 }' > hex.orig
+awk 'BEGIN { for (i = 0; i < 1000; i++) printf "%c", i == 900 ? 1 : 65 + i % 26 }' > hex.orig
 for d in H P1 P2 P3 P4; do
     mkdir c/Z/$d
     cp hex.orig c/Z/$d/P.DAT
@@ -216,6 +218,30 @@ printf 'box \332\304\277 \033[1mbold\033[0m\ttab\r\n\014page\r\n\032' > c/Z/ZC/V
 : > c/Z/ZC/VB/EMPTY.TXT
 printf 'plain text\r\n' > c/Z/ZC/VB/TXT.TXT
 cp c/Z/ZC/VB/TXT.TXT vbtxt.orig
+
+# for E: text files to edit, one to leave alone, one with bare line
+# feeds, a long line, an empty file, text too large for the editor's
+# memory and a binary file; on the floppy, a hidden and a read-only one
+mkdir c/Z/ZC/ED c/Z/ZC/EF
+printf 'first line\r\nsecond line\r\n' > c/Z/ZC/ED/NOTE.TXT
+printf 'do not touch\r\n' > c/Z/ZC/ED/KEEP.TXT
+cp c/Z/ZC/ED/KEEP.TXT keep.orig
+touch -d '2001-01-01 00:00:00' c/Z/ZC/ED/KEEP.TXT
+printf 'a\nb\n' > c/Z/ZC/ED/UNIX.TXT
+awk 'BEGIN { for (i = 0; i < 100; i++) printf "a"; printf "\r\n" }' > c/Z/ZC/ED/LONG.TXT
+: > c/Z/ZC/ED/EMPTY.TXT
+awk 'BEGIN { for (i = 0; i < 1400; i++)
+                 printf "line %05d of a text file too large to edit here\r\n", i }' \
+    > c/Z/ZC/ED/BIG.TXT
+cp vb.orig c/Z/ZC/ED/BIN.DAT
+printf 'safe\r\n' > c/Z/ZC/EF/F.TXT
+cp c/Z/ZC/EF/F.TXT ef.orig
+mmd -i fd.img ::ED
+printf 'hidden\r\n' > ed.tmp
+mcopy -i fd.img ed.tmp ::ED/HID.TXT
+mcopy -i fd.img ed.tmp ::ED/RO.TXT
+mattrib -i fd.img -a +h ::ED/HID.TXT
+mattrib -i fd.img +r ::ED/RO.TXT
 
 # a path longer than the header has room for beside the clock
 mkdir -p c/Z/ZC/P/AAAAAAAA/BBBBBBBB/CCCCCCCC/DDDDDDDD/EEEEEEEE/FFFFFFFF
@@ -704,6 +730,35 @@ t{SNAP C:\S100G.TXT}h{SNAP C:\S100H.TXT}{ESC}{SNAP C:\S100I.TXT}
 {DOWN}v{SNAP C:\S100J.TXT}{ESC}
 {DOWN}v{SNAP C:\S100K.TXT}h{SNAP C:\S100L.TXT}e41{F2}{SNAP C:\S100M.TXT}{ESC}
 EOS
+# --- E: text in the text editor, anything else in the hex editor.
+# The files are, in order: BIG.TXT, BIN.DAT, EMPTY.TXT, KEEP.TXT,
+# LONG.TXT, NOTE.TXT, UNIX.TXT.
+keys 101 <<'EOS'
+{ENTER}e{SNAP C:\S101A.TXT}{ESC}{SNAP C:\S101B.TXT}{ESC}{ESC}
+{DOWN}e{SNAP C:\S101C.TXT}{ESC}{ESC}
+{DOWN}enew{ENTER}{SNAP C:\S101D.TXT}{F2}{SNAP C:\S101E.TXT}{ESC}
+{DOWN}e{SNAP C:\S101F.TXT}{ESC}
+{DOWN}e{END}{SNAP C:\S101G.TXT}{HOME}{SNAP C:\S101H.TXT}{ESC}
+{DOWN}e{END}!{DOWN}{HOME}{DEL}S{DOWN}third{ENTER}extra{^Y}
+{^PGUP}{DOWN}{HOME}{BS}{ENTER}{^PGDN}{SNAP C:\S101I.TXT}
+{ESC}{SNAP C:\S101J.TXT}y{SNAP C:\S101K.TXT}
+{DOWN}e{END}x{F2}{ESC}
+ezzz{ESC}{SNAP C:\S101L.TXT}n{SNAP C:\S101M.TXT}
+EOS
+# --- a hidden file stays hidden when saved; a read-only one is not
+# opened
+keys 102 <<'EOS'
+{ENTER}e{END}!{F2}{ESC}{SNAP C:\S102A.TXT}
+{DOWN}e{SNAP C:\S102B.TXT}{ESC}{SNAP C:\S102C.TXT}
+EOS
+# --- a save that fails leaves the file as it was: creating the new
+# file, writing it, and putting it in the old one's place
+keys 103 <<'EOS'
+{ENTER}ex{FAULT creat 1}{F2}{SNAP C:\S103A.TXT}{ESC}
+{FAULT write 1}{F2}{SNAP C:\S103B.TXT}{ESC}
+{FAULT rename 2}{F2}{SNAP C:\S103C.TXT}{ESC}
+{SNAP C:\S103D.TXT}{ESC}n{SNAP C:\S103E.TXT}
+EOS
 keys 96 <<'EOS'
 {SNAP C:\S96A.TXT}
 EOS
@@ -871,6 +926,12 @@ grtree --keys=K99.TXT C:\Z\ZC\T2
 call rc 99
 grtree --keys=K100.TXT C:\Z\ZC\VB
 call rc 100
+grtree --keys=K101.TXT C:\Z\ZC\ED
+call rc 101
+grtree --keys=K102.TXT A:\ED
+call rc 102
+grtreef --keys=K103.TXT C:\Z\ZC\EF
+call rc 103
 grtree --keys=K96.TXT C:\Z\ZC\P\AAAAAAAA\BBBBBBBB\CCCCCCCC\DDDDDDDD\EEEEEEEE\FFFFFFFF
 call rc 96
 time 11:59:56
@@ -1264,8 +1325,7 @@ check "step 29: the bytes were written at 1 MB, and the length kept" sh -c '
 # the external viewer and editor
 rc 30 0
 has 30A 'View: C:\X\A.TXT'
-has 30B 'Hex:  C:\X\A.TXT'
-has 30B 'EDIT'
+has 30B 'Edit: C:\X\A.TXT'
 rc 31 0
 check "step 31: GRTREE_VIEW ran on the file" grep -q "view A.TXT" c/VIEWED.TXT
 check "step 31: GRTREE_EDIT ran on the file" grep -q "edit A.TXT" c/EDITED.TXT
@@ -1803,6 +1863,67 @@ hasnt 100L 'Edit'
 has 100M '00000000  70 6C 61 69 6E'
 hasnt 100M 'EDIT'
 check "step 100: the text file is as it was" cmp -s c/Z/ZC/VB/TXT.TXT vbtxt.orig
+
+# E: the text editor for text, the hex editor for the rest
+rc 101 0
+has 101A 'This file is too large to edit as text here'
+has 101B 'Hex:  C:\Z\ZC\ED\BIG.TXT'
+has 101B 'EDIT'
+has 101C 'Hex:  C:\Z\ZC\ED\BIN.DAT'
+has 101C 'EDIT'
+# an empty file: typed into, saved
+has 101D 'Edit: C:\Z\ZC\ED\EMPTY.TXT'
+has 101D 'Line 2  Col 1  not saved'
+has 101E 'Line 2  Col 1'
+hasnt 101E 'not saved'
+check "step 101: what was typed into the empty file" sh -c '
+    printf "new\r\n" | cmp -s - c/Z/ZC/ED/EMPTY.TXT'
+# opened and left: not written
+has 101F 'Edit: C:\Z\ZC\ED\KEEP.TXT'
+has 101F 'do not touch'
+check "step 101: a file opened and left is not written" sh -c '
+    cmp -s keep.orig c/Z/ZC/ED/KEEP.TXT &&
+    [ "$(stat -c %Y c/Z/ZC/ED/KEEP.TXT)" = "$(date -d "2001-01-01 00:00:00" +%s)" ]'
+# a line longer than the screen moves sideways
+has 101G 'Line 1  Col 101'
+check "step 101: the end of a long line is shown" sh -c '
+    tr -d "\r" < c/S101G.TXT | sed -n 2p | grep -qx "a\{76\} *"'
+check "step 101: and its start again" sh -c '
+    tr -d "\r" < c/S101H.TXT | sed -n 2p | grep -qx "a\{80\}"'
+# typing, deleting, joining and breaking lines, deleting a line
+order 101I 'first line!' 'Second line' 'third'
+hasnt 101I 'extra'
+has 101I 'Line 4  Col 1  not saved'
+has 101J 'Save the changes to the file?'
+has 101K 'FILE  Attrib'
+figure 101K Current Bytes 33
+check "step 101: the edited file" sh -c '
+    printf "first line!\r\nSecond line\r\nthird\r\n" | cmp -s - c/Z/ZC/ED/NOTE.TXT'
+# bare line feeds stay as they are; changes can be discarded
+has 101L 'Save the changes to the file?'
+has 101M 'FILE  Attrib'
+check "step 101: line feeds kept, and discarded changes not written" sh -c '
+    printf "ax\nb\n" | cmp -s - c/Z/ZC/ED/UNIX.TXT'
+check "step 101: no temporary file is left" sh -c '! ls c/Z/ZC/ED | grep -q "~GRT"'
+rc 102 0
+has 102A 'hid     .txt'
+check "step 102: the hidden file was saved" sh -c '
+    mcopy -n -i fd.img ::ED/HID.TXT ed.out && printf "hidden!\r\n" | cmp -s - ed.out'
+attr_is ED/HID.TXT AH
+has 102B 'The file is read-only'
+has 102C 'FILE  Attrib'
+check "step 102: the read-only file is as it was" fd_same ED/RO.TXT ed.tmp
+attr_is ED/RO.TXT AR
+check "step 102: no temporary file is left" sh -c '
+    ! mdir -i fd.img -a -b ::ED | grep -q "~GRT"'
+rc 103 0
+for x in A B C; do
+    has 103$x 'Cannot save the file; it is as it was'
+done
+has 103D 'not saved'
+has 103E 'FILE  Attrib'
+check "step 103: the file is as it was after each failed save" cmp -s c/Z/ZC/EF/F.TXT ef.orig
+check "step 103: no temporary file is left" sh -c '! ls c/Z/ZC/EF | grep -q "~GRT"'
 
 # The clock, with DOS's time set before each step: 6 seconds take it
 # past noon, and past midnight into the next day.
