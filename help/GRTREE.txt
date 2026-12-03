@@ -18,8 +18,9 @@ The display
   The top line shows the path and, at the right, the date and time.
   The directory tree is on the left, with the files of the directory
   at the cursor below it. Enter changes to the file window and back.
-  The right-hand panel shows the disk, the directory and the tagged
-  files. The bottom three lines list the commands. F1 shows every key.
+  The right-hand panel shows the filespec, the disk and its free
+  bytes, and for the directory its total, matching and tagged files
+  and the file at the cursor. The bottom three lines list the commands. F1 shows every key.
 
 Keys in the tree
   Arrows, PgUp, PgDn, Home, End   Move.

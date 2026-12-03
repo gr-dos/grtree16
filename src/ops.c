@@ -110,6 +110,8 @@ static int resolve(const char *in, char *out)
 /* A removal or a rename back failed, so the directory holds a file
  * the list does not show. */
 static int stale;
+/* The last file copied or moved took the place of one that was there. */
+static int replaced;
 
 /* The reason for a failure, taken before the steps that undo it make
  * DOS calls of their own. */
@@ -334,6 +336,7 @@ static int transfer(const char *src, const char *dst, int move, int *all)
         return -1;
     }
     there = _dos_getfileattr(dst, &a) == 0;
+    replaced = there;
     if (there) {
         if (a & _A_SUBDIR) {
             why = "A directory has that name";
@@ -457,6 +460,10 @@ void op_copy(int tagged, int move)
         if (r == 0 && alias)
             stale = 1;
         if (r == 0 && in_curdir(dst)) {
+            /* a file the filespec hides was replaced: the totals are
+             * not known without reading the directory */
+            if (replaced && !wild_match(filespec, strrchr(dst, '\\') + 1))
+                stale = 1;
             files_refresh(strrchr(dst, '\\') + 1);
             if (!tagged && move)
                 strcpy(keep, strrchr(dst, '\\') + 1);

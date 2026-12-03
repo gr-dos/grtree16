@@ -167,7 +167,7 @@ void dos_setdrive(int d)
     int86(0x21, &r, &r);
 }
 
-int dos_diskfree(int d, unsigned long *kb)
+int dos_diskfree(int d, unsigned long *blocks)
 {
     union REGS r;
 
@@ -176,9 +176,9 @@ int dos_diskfree(int d, unsigned long *kb)
     int86(0x21, &r, &r);
     if (r.x.ax == 0xFFFF)
         return 0;
-    /* clusters times 512-byte blocks in a cluster, halved; bytes would
-     * not fit in 32 bits for a 2 GB drive */
-    *kb = (unsigned long)r.x.bx * (((unsigned long)r.x.ax * r.x.cx) >> 9) >> 1;
+    /* clusters times 512-byte blocks in a cluster; bytes would not fit
+     * in 32 bits for a 4 GB drive */
+    *blocks = (unsigned long)r.x.bx * (((unsigned long)r.x.ax * r.x.cx) >> 9);
     return 1;
 }
 

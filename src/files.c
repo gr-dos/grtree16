@@ -26,6 +26,8 @@ int fcur, ftop;
 int ftrunc, ferr, files_valid;
 int sortmode;
 unsigned long fbytes, tagbytes;
+unsigned hcount;
+unsigned long hbytes;
 char filespec[13] = "*.*";
 void __far *iobuf;
 unsigned iosize;
@@ -69,7 +71,7 @@ void mem_release(void)
     if (list_seg)
         dos_free(list_seg);
     io_seg = list_seg = 0;
-    fcount = ntagged = 0;
+    fcount = ntagged = hcount = 0;
     files_valid = 0;
 }
 
@@ -112,8 +114,11 @@ static void narrow(void)
             continue;
         }
         files_name(i, name);
-        if (!wild_match(filespec, name))
+        if (!wild_match(filespec, name)) {
+            hcount++;
+            hbytes += flist[i].size;
             continue;
+        }
         if (n != i)
             flist[n] = flist[i];
         n++;
@@ -155,6 +160,9 @@ static void read_dir(void)
                 }
                 flist[fcount].tag = 0;
                 set_entry(&flist[fcount++], &f);
+            } else {
+                hcount++;
+                hbytes += (unsigned long)f.size;
             }
         }
         e = _dos_findnext(&f);
@@ -180,6 +188,8 @@ void files_load(void)
     ftrunc = ferr = 0;
     files_valid = 1;
     subdirs = 0;
+    hcount = 0;
+    hbytes = 0;
     kept = cache_find(curpath, &n, &order);
     if (kept && n <= fmax) {
         _fmemcpy(flist, kept, n * sizeof(struct fent));
@@ -294,8 +304,13 @@ void files_refresh(const char *name)
         return;
     }
     if (i < 0) {
-        if (!wild_match(filespec, f.name))
+        /* one the filespec does not show is taken for a new file: the
+         * caller reads the directory again if it replaced one */
+        if (!wild_match(filespec, f.name)) {
+            hcount++;
+            hbytes += (unsigned long)f.size;
             return;
+        }
         if (fcount >= fmax) {
             ftrunc = 1;
             return;

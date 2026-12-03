@@ -106,8 +106,9 @@ unsigned dos_alloc(unsigned paras);     /* segment, or 0 */
 void dos_free(unsigned seg);
 int  dos_getdrive(void);                /* 0 is A: */
 void dos_setdrive(int d);
-/* Free space in KB; returns 0 for a drive that is invalid or not ready. */
-int  dos_diskfree(int d, unsigned long *kb);
+/* Free space in blocks of 512 bytes; returns 0 for a drive that is
+ * invalid or not ready. */
+int  dos_diskfree(int d, unsigned long *blocks);
 void dos_label(int d, char *buf);       /* 12 bytes */
 /* DOS's date and time as the header shows them (fmt_clock). */
 void dos_clock(char *buf);
@@ -220,6 +221,9 @@ extern int ferr;                        /* the directory was not read */
 extern int files_valid;                 /* flist is curpath's */
 extern int sortmode;
 extern unsigned long fbytes, tagbytes;
+/* The directory's files the filespec does not show, and their bytes. */
+extern unsigned hcount;
+extern unsigned long hbytes;
 extern char filespec[13];
 extern void __far *iobuf;               /* for copying and viewing */
 extern unsigned iosize;

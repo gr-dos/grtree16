@@ -33,6 +33,7 @@
 
 #define LW        57        /* width of the left panel, columns 1 to 57 */
 #define RCOL      59        /* the right panel, 20 columns */
+#define PW        20        /* its width */
 #define TREE_ROWS 11        /* rows 2 to 12 */
 
 int dirty;
@@ -42,10 +43,10 @@ char curpath[PATHMAX];
 static int home_drive;
 static char home_dir[PATHMAX];
 static int screen_on;
-static unsigned long free_kb;
+static unsigned long free_blocks;    /* of 512 bytes */
 static char label[12];
 
-static const char *const sort_names[] = { "Name", "Extension", "Size", "Date" };
+static const char *const sort_names[] = { "name", "ext", "size", "date" };
 
 /* ------------------------------------------------------------------
  * start and end
@@ -83,8 +84,8 @@ void cur_changed(void)
 
 void disk_stat(void)
 {
-    if (!dos_diskfree(drive, &free_kb))
-        free_kb = 0;
+    if (!dos_diskfree(drive, &free_blocks))
+        free_blocks = 0;
     dirty |= D_STATS;
 }
 
@@ -173,6 +174,12 @@ static void draw_frame(void)
         scr_fill(13, 0, A_BORDER, 0xC3, 1);
         scr_fill(13, 1, A_BORDER, 0xC4, LW);
         scr_fill(13, LW + 1, A_BORDER, 0xB4, 1);
+    }
+    /* the right-hand panel's three sections */
+    for (row = 3; row <= 7; row += 4) {
+        scr_fill(row, LW + 1, A_BORDER, 0xC3, 1);
+        scr_fill(row, RCOL, A_BORDER, 0xC4, PW);
+        scr_fill(row, 79, A_BORDER, 0xB4, 1);
     }
 }
 
@@ -287,18 +294,88 @@ static void draw_files(void)
         scr_put(row0, 3, A_NORMAL, note, 0);
 }
 
-static void stat_line(int row, const char *name, const char *value)
+/* ------------------------------------------------------------------
+ * The right-hand panel, in XTreeGold's three sections:
+ *
+ *   FILE  *.*                  the filespec
+ *   ------------------
+ *   DISK  C:LABEL              the drive and its label
+ *    Available
+ *     Bytes    1,234,567       free on the disk
+ *   ------------------
+ *   DIRECTORY Stats            of the directory at the cursor:
+ *    Total                     all its files,
+ *     Files          115
+ *     Bytes    3,262,920
+ *    Matching                  the ones the filespec shows,
+ *     Files          115
+ *     Bytes    3,262,920
+ *    Tagged                    and the ones tagged
+ *     Files            0
+ *     Bytes            0
+ *    Current File              or, in the tree, Current Directory
+ *     XTG_ZIP3.XTP
+ *     Bytes       15,349
+ *
+ * A figure ends one column before the border, as XTreeGold's do.  One
+ * too wide for its eleven columns is shown as fmt_size shows it.  A +
+ * after a count says the directory has more files than the list holds
+ * (ftrunc), so that the figures are of the files read.
+ */
+
+/* A label, and a value ending in the panel's last column but one. */
+static void panel(int row, const char *label, const char *value)
 {
-    char line[21];
     int n = strlen(value);
 
-    memset(line, ' ', 20);
-    line[20] = 0;
-    memcpy(line, name, strlen(name));
-    if (n > 20)
-        n = 20;
-    memcpy(line + 20 - n, value, n);
-    scr_put(row, RCOL, A_NORMAL, line, 20);
+    scr_put(row, RCOL, A_BORDER, label, PW);
+    scr_put(row, RCOL + PW - 1 - n, A_NORMAL, value, 0);
+}
+
+static void panel_bytes(int row, unsigned long v)
+{
+    char buf[14];
+
+    panel(row, "  Bytes", fmt_size(v, 11, buf));
+}
+
+static void panel_files(int row, unsigned n)
+{
+    char buf[14];
+
+    fmt_num(n, buf);
+    if (ftrunc)
+        strcat(buf, "+");
+    panel(row, "  Files", buf);
+}
+
+/* The last three rows: the file at the cursor, or in the tree the
+ * directory.  Drawn alone when the cursor moves in the file window. */
+static void draw_current(void)
+{
+    char name[13], buf[14];
+    unsigned long size;
+
+    scr_put(18, RCOL, A_BORDER, mode ? " Current File" : " Current Directory", PW);
+    scr_fill(19, RCOL, A_NORMAL, ' ', PW);
+    scr_fill(20, RCOL, A_NORMAL, ' ', PW);
+    if (!files_valid || ferr)
+        return;
+    if (!mode) {
+        if (tcur)
+            strcpy(buf, nodes[tcur].name);
+        else
+            memcpy(buf, curpath, 4);
+        size = fbytes + hbytes;
+    } else if (fcount) {
+        files_name(fcur, name);
+        fmt_name(name, flist[fcur].attr, buf);
+        size = flist[fcur].size;
+    } else {
+        return;
+    }
+    scr_put(19, RCOL + 2, A_NORMAL, buf, 0);
+    panel_bytes(20, size);
 }
 
 static void draw_stats(void)
@@ -313,46 +390,61 @@ static void draw_stats(void)
     clock_draw(1);
     clock_on = 1;
 
-    for (row = 2; row <= 20; row++)
-        scr_fill(row, RCOL, A_NORMAL, ' ', 20);
-    stat_line(2, "Show", filespec);
-    stat_line(3, "Sort", sort_names[sortmode]);
+    scr_put(2, RCOL, A_BORDER, "FILE", PW);
+    scr_put(2, RCOL + 6, A_NORMAL, filespec, 0);
     buf[0] = (char)('A' + drive);
     buf[1] = ':';
-    buf[2] = ' ';
-    strcpy(buf + 3, label);
-    stat_line(5, "Disk", buf);
-    strcat(fmt_num(free_kb, buf), "K");
-    stat_line(6, " Free", buf);
-    if (!files_valid)
-        return;
-    scr_put(8, RCOL, A_NORMAL, "Directory", 0);
-    fmt_num(fcount, buf);
-    if (ftrunc)
-        strcat(buf, "+");
-    stat_line(9, " Files", buf);
-    stat_line(10, " Bytes", fmt_num(fbytes, buf));
-    scr_put(12, RCOL, A_NORMAL, "Tagged", 0);
-    stat_line(13, " Files", fmt_num(ntagged, buf));
-    stat_line(14, " Bytes", fmt_num(tagbytes, buf));
-    if (ftrunc) {
-        scr_put(16, RCOL, A_KEY, "More files than fit:", 0);
-        scr_put(17, RCOL, A_NORMAL, "narrow them with F", 0);
+    strcpy(buf + 2, label);
+    scr_put(4, RCOL, A_BORDER, "DISK", PW);
+    scr_put(4, RCOL + 6, A_NORMAL, buf, 0);
+    scr_put(5, RCOL, A_BORDER, " Available", PW);
+    /* in bytes up to 999,999,999, which fit the column */
+    if (free_blocks < 1953125UL) {
+        panel_bytes(6, free_blocks << 9);
+    } else {
+        strcat(fmt_num(free_blocks >> 1, buf), "K");
+        panel(6, "  Bytes", buf);
     }
+    scr_put(8, RCOL, A_NORMAL, "DIRECTORY Stats", PW);
+    scr_put(9, RCOL, A_BORDER, " Total", PW);
+    scr_put(12, RCOL, A_BORDER, " Matching", PW);
+    scr_put(15, RCOL, A_BORDER, " Tagged", PW);
+    for (row = 10; row <= 17; row++)
+        if (row % 3 != 0)
+            scr_put(row, RCOL, A_BORDER, row % 3 == 1 ? "  Files" : "  Bytes", PW);
+    if (files_valid && !ferr) {
+        panel_files(10, fcount + hcount);
+        panel_bytes(11, fbytes + hbytes);
+        panel_files(13, fcount);
+        panel_bytes(14, fbytes);
+        fmt_num(ntagged, buf);
+        panel(16, "  Files", buf);
+        panel_bytes(17, tagbytes);
+    }
+    draw_current();
 }
 
+/* The commands; S shows the sort order it has set. */
 static void draw_menu(void)
 {
+    char line[100];
+
     if (mode) {
         scr_menu(22, " FILE  ~A~ttrib  ~C~opy  ~D~elete  ~E~dit hex  ~F~ilespec"
                      "  ~L~og drive  ~M~ove  ~R~ename");
-        scr_menu(23, "       ~S~ort  ~T~ag  ~U~ntag  ~V~iew  ~W~ildcard tag"
+        strcpy(line, "       ~S~ort:");
+        strcat(line, sort_names[sortmode]);
+        strcat(line, "  ~T~ag  ~U~ntag  ~V~iew  ~W~ildcard tag"
                      "  e~X~ecute  ~Q~uit");
+        scr_menu(23, line);
         scr_menu(24, " ~CTRL~  ~A~ttrib  ~C~opy  ~D~elete  ~M~ove  ~T~ag"
                      "  ~U~ntag  ~W~ild untag    ~F1~ help  ~ENTER~ tree");
     } else {
-        scr_menu(22, " DIR   ~D~elete  ~F~ilespec  ~L~og drive  ~M~ake"
-                     "  ~R~ename  ~S~ort  e~X~ecute  ~Q~uit");
+        strcpy(line, " DIR   ~D~elete  ~F~ilespec  ~L~og drive  ~M~ake"
+                     "  ~R~ename  ~S~ort:");
+        strcat(line, sort_names[sortmode]);
+        strcat(line, "  e~X~ecute  ~Q~uit");
+        scr_menu(22, line);
         scr_menu(23, "       ~+~ open branch   ~-~ close branch"
                      "   ~F5~ read again");
         scr_menu(24, "       ~\x18 \x19~ move   ~ENTER~ file window"
@@ -478,6 +570,7 @@ static void file_move(int to)
         draw_file_row((unsigned)old);
         draw_file_row((unsigned)fcur);
     }
+    draw_current();
 }
 
 static void expand(void)
@@ -538,7 +631,7 @@ static void next_sort(void)
     char keep[13];
 
     sortmode = (sortmode + 1) % 4;
-    dirty |= D_STATS | D_FILES;
+    dirty |= D_STATS | D_FILES | D_MENU;
     if (!files_valid || !fcount)
         return;
     files_name(fcur, keep);
