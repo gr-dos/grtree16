@@ -739,6 +739,16 @@ EOS
 keys 95 <<'EOS'
 {ENTER}{SNAP C:\S95A.TXT}{WAIT 6}{SNAP C:\S95B.TXT}
 EOS
+# --- the command rows are written once each when a modifier key goes
+# down or comes up: three rows written, counted in the test build
+keys 116 <<'EOS'
+{CALLS menu C:\N116A.TXT}{MOD CTRL}{CALLS menu C:\N116B.TXT}{MOD ALT}{CALLS menu C:\N116C.TXT}
+{MOD BOTH}{CALLS menu C:\N116D.TXT}{SNAP C:\S116A.TXT}{ATTR C:\S116B.TXT}
+{MOD NONE}{CALLS menu C:\N116E.TXT}{SNAP C:\S116C.TXT}
+{ENTER}{CALLS menu C:\N116F.TXT}{MOD CTRL}{CALLS menu C:\N116G.TXT}{SNAP C:\S116D.TXT}
+{MOD NONE}{CALLS menu C:\N116H.TXT}{SNAP C:\S116E.TXT}
+{MOD NONE}{IDLE 50}{CALLS menu C:\N116I.TXT}
+EOS
 # --- the text editor past column 65,535: the cursor, the sideways
 # scroll, typing there, and the column kept from line to line
 keys 115 <<'EOS'
@@ -1097,6 +1107,8 @@ grtreef --keys=K107.TXT C:\Z\ZC\EH
 call rc 107
 grtree --keys=K96.TXT C:\Z\ZC\P\AAAAAAAA\BBBBBBBB\CCCCCCCC\DDDDDDDD\EEEEEEEE\FFFFFFFF
 call rc 96
+grtreef --keys=K116.TXT C:\Z\ZC\ED
+call rc 116
 grtree --keys=K115.TXT C:\Z\ZC\EW
 call rc 115
 grtree --keys=K113.TXT A:\AP
@@ -2276,6 +2288,47 @@ header 94B "^ Path: C:\\\\T {48}$today 12:00:0[0-9] pm ?\$"
 # not on the help screen, and back with the header
 hasnt 94C "$today"
 header 94D "^ Path: C:\\\\T {48}$today 12:00:0[0-9] pm ?\$"
+# The command rows written once each
+rc 116 0
+rows() {
+    a=$(tr -d ',\r' < "c/N116$1.TXT" 2>/dev/null)
+    b=$(tr -d ',\r' < "c/N116$2.TXT" 2>/dev/null)
+    if [ -n "$a" ] && [ -n "$b" ] && [ $((b - a)) = "$3" ]; then
+        ok
+    else
+        not_ok "step 116: $4: ${a:-?} to ${b:-?} rows written, not $3 more"
+    fi
+}
+rows A B 3 "Ctrl down in the tree"
+rows B C 3 "Alt for Ctrl"
+rows C D 3 "both"
+rows D E 3 "let go"
+rows E F 3 "into the file window"
+rows F G 3 "Ctrl down in the file window"
+rows G H 3 "let go"
+rows H I 0 "nothing changed"
+# and what they show is as it was: the name and version in the middle
+# of its row, as a key is shown, with the rows about it blank
+has 116A "GR-Tree $(cat "$top/VERSION")"
+hasnt 116A 'COMMANDS'
+colour 116B 23 33 1B
+colour 116B 23 34 1F
+colour 116B 22 1 1B
+colour 116B 24 1 1B
+check "step 116: the name is on row 23, from column 34, and rows 22 and 24 are blank" sh -c '
+    tr -d "\r" < c/S116A.TXT | sed -n 24p | grep -q "^ \{34\}GR-Tree " &&
+    [ -z "$(tr -d "\r" < c/S116A.TXT | sed -n "23p;25p" | tr -d " \n")" ]'
+has 116C 'DIR       Delete  Filespec'
+has 116C 'COMMANDS  + open branch'
+has 116C 'ENTER file window'
+has 116D 'CTRL FILE Attrib  Copy  Delete  Move  Tag  Untag  Wildcard untag'
+has 116D 'COMMANDS  Attrib, Copy, Delete, Move: every tagged file'
+check "step 116: the third row of the Ctrl menu is blank" sh -c '
+    [ -z "$(tr -d "\r" < c/S116D.TXT | sed -n 25p | tr -d " ")" ]'
+has 116E 'FILE      Attrib  Copy  Delete  Edit  Filespec'
+has 116E 'COMMANDS  Sort:name  Tag  Untag  View'
+has 116E 'ENTER tree   SPACE tag   F3 view  F4 edit  F5 read again   F1 help'
+
 # The text editor past column 65,535
 rc 115 0
 row() {
