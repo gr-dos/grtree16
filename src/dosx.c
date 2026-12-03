@@ -43,8 +43,10 @@ static const char *const fault_names[F_COUNT] = {
     "find",
     /* lost: a write says it wrote every byte and wrote one fewer */
     "lost",
-    /* clock: DOS's clock has stopped, at STOPPED */
-    "clock"
+    /* clock: DOS's clock has stopped, at 1 January 1980 */
+    "clock",
+    /* free: the room on a disk cannot be read */
+    "free"
 };
 static unsigned fault_nth[F_COUNT], fault_count[F_COUNT];
 /* the calls of each kind made so far, failed or not */
@@ -196,6 +198,7 @@ int dos_diskfree(int d, unsigned long *blocks)
 {
     union REGS r;
 
+    FAULT(F_FREE, 0);
     r.h.ah = 0x36;
     r.h.dl = (uchar)(d + 1);
     int86(0x21, &r, &r);

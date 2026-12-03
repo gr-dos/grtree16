@@ -174,7 +174,7 @@ unsigned dos_findfirst(const char *path, unsigned attr, struct find_t *f);
 enum {
     F_OPEN, F_CREAT, F_READ, F_SHORT, F_WRITE, F_CLOSE, F_SEEK, F_RENAME,
     F_UNLINK, F_GETTIME, F_SETTIME, F_GETATTR, F_SETATTR, F_ALLOC,
-    F_LOOKUP, F_MISS, F_OLDDOS, F_FIND, F_LOST, F_CLOCK, F_COUNT
+    F_LOOKUP, F_MISS, F_OLDDOS, F_FIND, F_LOST, F_CLOCK, F_FREE, F_COUNT
 };
 /* Arms "name [nth [count]]"; -1 if there is no fault of that name. */
 int  fault_arm(const char *spec);
