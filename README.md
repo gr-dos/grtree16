@@ -379,7 +379,8 @@ byte-identical `grtree.exe`, which CI checks.
   that writes into a cached directory; the floppy, which is never
   kept; a 1 KB cache, in which the listing used longest ago makes way
   and a directory too large is shown, not kept, and drops nothing; no
-  cache by `--cache=0` and by `GRTREE_CACHE`, and a bad size; and no
+  cache by `--cache=0` and by `GRTREE_CACHE`, a bad size, and a bad
+  size in the variable passed over when the option gives one; and no
   memory for it, at the start and after a command. Not covered: a
   directory under two names on a fixed disk, since DOSBox-X has no
   `SUBST` and the GR-DOS test has only floppies.

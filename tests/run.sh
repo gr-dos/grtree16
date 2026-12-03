@@ -615,6 +615,9 @@ EOS
 keys 87 <<'EOS'
 {F1}{SNAP C:\S87A.TXT}{ESC}
 EOS
+keys 92 <<'EOS'
+{F1}{SNAP C:\S92A.TXT}{ESC}
+EOS
 keys 88 <<'EOS'
 {FAULT alloc 3}xecho ran >C:\X88.TXT{ENTER}{ENTER}
 {DOWN}{UP}{SNAP C:\S88A.TXT}{F1}{SNAP C:\S88B.TXT}{ESC}
@@ -750,6 +753,10 @@ call rc 87
 set GRTREE_CACHE=64
 grtree --keys=K86.TXT C:\Z\ZC\N\A >o89.txt
 call rc 89
+grtree --cache=1 --keys=K92.TXT C:\Z\ZC\N\A
+call rc 92
+grtree --help >o93.txt
+call rc 93
 set GRTREE_CACHE=
 grtree --cache=x --keys=K86.TXT C:\Z\ZC\N\A >o90.txt
 call rc 90
@@ -1511,6 +1518,12 @@ rc 87 0
 # the option, not the variable, and the directory shown at the start
 has 87A 'Cache: 1 directory in 113 of 1,008 bytes.'
 rc 89 1
+# a bad size in the variable does not matter when the option gives one,
+# nor to --help
+rc 92 0
+has 92A 'Cache: 1 directory in 113 of 1,008 bytes.'
+rc 93 0
+check "step 93: help with a bad GRTREE_CACHE" cmp -s c/O2.TXT c/O93.TXT
 rc 90 1
 rc 91 1
 check "steps 89 to 91: a bad cache size shows nothing" sh -c '

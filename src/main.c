@@ -771,11 +771,9 @@ static int bad_arg(const char *what, const char *arg)
 int main(int argc, char **argv)
 {
     char start[PATHMAX];
-    const char *dir = 0, *keys = 0, *cache = getenv("GRTREE_CACHE");
-    int mono = 0, i, k;
+    const char *dir = 0, *keys = 0, *cache;
+    int mono = 0, sized = 0, i, k;
 
-    if (cache && !parse_num(cache, CACHE_MAX, &cache_kb))
-        return bad_arg("bad cache size in GRTREE_CACHE:", cache);
     for (i = 1; i < argc; i++) {
         const char *a = argv[i];
 
@@ -793,6 +791,7 @@ int main(int argc, char **argv)
         } else if (strncmp(a, "--cache=", 8) == 0) {
             if (!parse_num(a + 8, CACHE_MAX, &cache_kb))
                 return bad_arg("bad cache size", a + 8);
+            sized = 1;
         } else if (a[0] == '-') {
             return bad_arg("unrecognized option", a);
         } else if (dir) {
@@ -801,6 +800,11 @@ int main(int argc, char **argv)
             dir = a;
         }
     }
+
+    /* the variable is looked at only when no option gives the size */
+    cache = sized ? (const char *)0 : getenv("GRTREE_CACHE");
+    if (cache && !parse_num(cache, CACHE_MAX, &cache_kb))
+        return bad_arg("bad cache size in GRTREE_CACHE:", cache);
 
     dos_init();
     home_drive = dos_getdrive();
