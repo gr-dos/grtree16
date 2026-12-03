@@ -179,7 +179,8 @@ static void scr_snap(const char *path, int attrs)
  * character: a cursor or function key, {^X} for Ctrl+X, {LB} for a
  * left brace.  {SNAP file} is not a key: it writes the screen to the
  * file, and {ATTR file} its colours; nor is {WAIT n}, which waits n seconds as the keyboard is
- * waited for; nor {MOD CTRL}, {MOD ALT}, {MOD BOTH} and {MOD NONE},
+ * waited for; nor {IDLE n}, which looks for a key n times at once, as
+ * a loop that never waits does; nor {MOD CTRL}, {MOD ALT}, {MOD BOTH} and {MOD NONE},
  * which say what modifier keys are held from then on.  The program
  * ends when the script does.
  *
@@ -214,6 +215,28 @@ unsigned key_mods(void)
     f = *(uchar __far *)MK_FP(0x40, 0x17);
     return (f & 4 ? MOD_CTRL : 0) | (f & 8 ? MOD_ALT : 0);
 }
+
+#ifdef FAULTS
+/* {CALLS name file}: writes the number of calls of the fault's kind
+ * made so far to the file, for the tests to count them between two
+ * places in a script. */
+static void script_calls(const char *spec)
+{
+    char num[14];
+    const char *path = strchr(spec, ' ');
+    long n = fault_calls(spec);
+    unsigned w;
+    int h;
+
+    if (n < 0 || !path)
+        die("unknown fault, or no file, in the script: ", spec);
+    if (_dos_creat(path + 1, _A_NORMAL, &h))
+        return;
+    fmt_num((unsigned long)n, num);
+    _dos_write(h, num, strlen(num), &w);
+    _dos_close(h);
+}
+#endif
 
 /* Waits for a timer tick or a key, whichever interrupt comes first. */
 static void idle(void)
@@ -320,10 +343,21 @@ static int script_key(void)
             wait_seconds(n);
             continue;
         }
+        if (memcmp(name, "IDLE ", 5) == 0) {
+            if (!parse_num(name + 5, 60000u, &n))
+                die("not a number of times in the script: ", name);
+            while (n-- && key_idle)
+                key_idle();
+            continue;
+        }
 #ifdef FAULTS
         if (memcmp(name, "FAULT ", 6) == 0) {
             if (fault_arm(name + 6) < 0)
                 die("unknown fault in the script: ", name);
+            continue;
+        }
+        if (memcmp(name, "CALLS ", 6) == 0) {
+            script_calls(name + 6);
             continue;
         }
 #endif

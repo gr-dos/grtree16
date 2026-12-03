@@ -42,9 +42,13 @@ static const char *const fault_names[F_COUNT] = {
     /* find: a directory cannot be read */
     "find",
     /* lost: a write says it wrote every byte and wrote one fewer */
-    "lost"
+    "lost",
+    /* clock: DOS's clock has stopped, at STOPPED */
+    "clock"
 };
 static unsigned fault_nth[F_COUNT], fault_count[F_COUNT];
+/* the calls of each kind made so far, failed or not */
+static unsigned fault_seen[F_COUNT];
 
 static unsigned number(const char **s)
 {
@@ -57,18 +61,36 @@ static unsigned number(const char **s)
     return v;
 }
 
-int fault_arm(const char *spec)
+/* The fault the text begins with, or F_COUNT; *spec is moved past its
+ * name. */
+static unsigned fault_named(const char **spec)
 {
     unsigned k, n;
 
     for (k = 0; k < F_COUNT; k++) {
         n = strlen(fault_names[k]);
-        if (strncmp(spec, fault_names[k], n) == 0 && (spec[n] == ' ' || !spec[n]))
+        if (strncmp(*spec, fault_names[k], n) == 0 &&
+            ((*spec)[n] == ' ' || !(*spec)[n])) {
+            *spec += n;
             break;
+        }
     }
+    return k;
+}
+
+long fault_calls(const char *name)
+{
+    unsigned k = fault_named(&name);
+
+    return k == F_COUNT ? -1L : (long)fault_seen[k];
+}
+
+int fault_arm(const char *spec)
+{
+    unsigned k = fault_named(&spec);
+
     if (k == F_COUNT)
         return -1;
-    spec += n;
     fault_nth[k] = number(&spec);
     fault_count[k] = number(&spec);
     if (!fault_nth[k])
@@ -80,6 +102,7 @@ int fault_arm(const char *spec)
 
 static int fault(int k)
 {
+    fault_seen[k]++;
     if (!fault_nth[k] || --fault_nth[k])
         return 0;
     if (--fault_count[k])
@@ -207,6 +230,12 @@ void dos_clock(char *buf)
 {
     union REGS d, t, e;
 
+#ifdef FAULTS
+    if (fault(F_CLOCK)) {
+        fmt_clock(1980, 1, 1, 0, 0, 0, buf);
+        return;
+    }
+#endif
     do {
         d.h.ah = 0x2A;
         int86(0x21, &d, &d);
