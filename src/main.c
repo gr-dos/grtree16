@@ -1,0 +1,800 @@
+/*
+ * grtree - GR-Tree, a keyboard-driven file manager for 16-bit MS-DOS
+ * (Open Watcom C with libc16), in the manner of XTreeGold.
+ *
+ * This file is the display's layout, the key commands and the start
+ * and end of the program.
+ *
+ *   row 0        the current path
+ *   rows 1-21    a frame: on the left the directory tree above a small
+ *                file window, or the file window alone; on the right
+ *                the disk, directory and tag figures
+ *   rows 22-24   the commands, or a prompt
+ */
+
+#include <direct.h>
+#include <dos.h>
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+#include "grtree.h"
+
+#ifndef VERSION
+#define VERSION "unknown"
+#endif
+
+#define LW        57        /* width of the left panel, columns 1 to 57 */
+#define RCOL      59        /* the right panel, 20 columns */
+#define TREE_ROWS 11        /* rows 2 to 12 */
+
+int dirty;
+int mode;
+char curpath[PATHMAX];
+
+static int home_drive;
+static char home_dir[PATHMAX];
+static int screen_on;
+static unsigned long free_kb;
+static char label[12];
+
+static const char *const sort_names[] = { "Name", "Extension", "Size", "Date" };
+
+/* ------------------------------------------------------------------
+ * start and end
+ */
+
+void quit(int status)
+{
+    if (screen_on)
+        scr_done();
+    dos_setdrive(home_drive);
+    chdir(home_dir);
+    exit(status);
+}
+
+void die(const char *msg, const char *arg)
+{
+    if (screen_on)
+        scr_done();
+    screen_on = 0;
+    fputs("grtree: ", stderr);
+    fputs(msg, stderr);
+    fputs(arg, stderr);
+    fputs("\n", stderr);
+    quit(2);
+}
+
+void cur_changed(void)
+{
+    tree_path(tcur, curpath);
+    files_valid = 0;
+    fcount = ntagged = 0;
+    fcur = ftop = 0;
+    dirty |= D_TREE | D_FILES | D_STATS;
+}
+
+void disk_stat(void)
+{
+    if (!dos_diskfree(drive, &free_kb))
+        free_kb = 0;
+    dirty |= D_STATS;
+}
+
+/* ------------------------------------------------------------------
+ * drawing
+ */
+
+static int file_row0(void)
+{
+    return mode ? 2 : 14;
+}
+
+static int file_rows(void)
+{
+    return mode ? 19 : 7;
+}
+
+static void hline(int row, int left, int mid, int right)
+{
+    scr_fill(row, 0, A_BORDER, left, 1);
+    scr_fill(row, 1, A_BORDER, 0xC4, LW);
+    scr_fill(row, LW + 1, A_BORDER, mid, 1);
+    scr_fill(row, RCOL, A_BORDER, 0xC4, 20);
+    scr_fill(row, 79, A_BORDER, right, 1);
+}
+
+static void draw_frame(void)
+{
+    int row;
+
+    hline(1, 0xDA, 0xC2, 0xBF);
+    for (row = 2; row <= 20; row++) {
+        scr_fill(row, 0, A_BORDER, 0xB3, 1);
+        scr_fill(row, LW + 1, A_BORDER, 0xB3, 1);
+        scr_fill(row, 79, A_BORDER, 0xB3, 1);
+    }
+    hline(21, 0xC0, 0xC1, 0xD9);
+    if (!mode) {
+        scr_fill(13, 0, A_BORDER, 0xC3, 1);
+        scr_fill(13, 1, A_BORDER, 0xC4, LW);
+        scr_fill(13, LW + 1, A_BORDER, 0xB4, 1);
+    }
+}
+
+static void draw_tree_row(int i, int row)
+{
+    char line[120], root[4];
+    uchar more[34];
+    const char *name = nodes[i].name;
+    int d = nodes[i].depth, n = 0, need, j, l;
+
+    if (d == 0) {
+        memcpy(root, curpath, 3);
+        root[3] = 0;
+        name = root;
+    } else {
+        /* more[l]: the branch at depth l goes on below this row, which
+         * is so when the next node no deeper than l is at depth l */
+        memset(more, 0, sizeof more);
+        need = d;
+        for (j = i + 1; j < nnodes && need > 0; j++) {
+            if (nodes[j].depth <= need) {
+                more[nodes[j].depth] = 1;
+                need = nodes[j].depth - 1;
+            }
+        }
+        for (l = 1; l < d; l++) {
+            line[n++] = (char)(more[l] ? 0xB3 : ' ');
+            line[n++] = ' ';
+            line[n++] = ' ';
+        }
+        line[n++] = (char)(more[d] ? 0xC3 : 0xC0);
+        line[n++] = (char)0xC4;
+        line[n++] = (char)(nodes[i].flags & NF_LEAF ? 0xC4 :
+                           nodes[i].flags & NF_OPEN ? '-' : '+');
+        if (n > LW - 12)
+            n = LW - 12;
+    }
+    line[n] = 0;
+    scr_put(row, 1, A_BORDER, line, LW);
+    scr_put(row, 1 + n, i == tcur ? A_SEL : A_NORMAL, name, 0);
+}
+
+static void draw_tree(void)
+{
+    int r;
+
+    if (tcur < ttop)
+        ttop = tcur;
+    if (tcur >= ttop + TREE_ROWS)
+        ttop = tcur - TREE_ROWS + 1;
+    for (r = 0; r < TREE_ROWS; r++) {
+        if (ttop + r < nnodes)
+            draw_tree_row(ttop + r, 2 + r);
+        else
+            scr_fill(2 + r, 1, A_NORMAL, ' ', LW);
+    }
+}
+
+static void draw_file_row(unsigned i)
+{
+    char line[LW + 1], num[14];
+    struct fent __far *p = &flist[i];
+    int n, a;
+
+    memset(line, ' ', LW);
+    line[LW] = 0;
+    if (p->tag)
+        line[1] = 0x04;
+    for (n = 0; p->name[n]; n++)
+        line[2 + n] = p->name[n];
+    fmt_num(p->size, num);
+    n = strlen(num);
+    memcpy(line + 28 - n, num, n);
+    memcpy(line + 30, fmt_date(p->date, num), 10);
+    memcpy(line + 41, fmt_time(p->time, num), 5);
+    memcpy(line + 48, fmt_attr(p->attr, num), 4);
+    if (mode && (int)i == fcur)
+        a = p->tag ? A_TAGSEL : A_SEL;
+    else
+        a = p->tag ? A_TAG : A_NORMAL;
+    scr_put(file_row0() + (int)i - ftop, 1, a, line, LW);
+}
+
+static void draw_files(void)
+{
+    int rows = file_rows(), row0 = file_row0(), r;
+    const char *note = 0;
+
+    if (fcur < ftop)
+        ftop = fcur;
+    if (fcur >= ftop + rows)
+        ftop = fcur - rows + 1;
+    if (!files_valid)
+        note = "";
+    else if (ferr)
+        note = crit_error ? dos_error() : "This directory cannot be read";
+    else if (!fcount)
+        note = "No files";
+    for (r = 0; r < rows; r++) {
+        if (!note && ftop + r < (int)fcount)
+            draw_file_row((unsigned)(ftop + r));
+        else
+            scr_fill(row0 + r, 1, A_NORMAL, ' ', LW);
+    }
+    if (note)
+        scr_put(row0, 3, A_NORMAL, note, 0);
+}
+
+static void stat_line(int row, const char *name, const char *value)
+{
+    char line[21];
+    int n = strlen(value);
+
+    memset(line, ' ', 20);
+    line[20] = 0;
+    memcpy(line, name, strlen(name));
+    if (n > 20)
+        n = 20;
+    memcpy(line + 20 - n, value, n);
+    scr_put(row, RCOL, A_NORMAL, line, 20);
+}
+
+static void draw_stats(void)
+{
+    char buf[24];
+    int row;
+
+    scr_fill(0, 0, A_TITLE, ' ', 80);
+    scr_put(0, 1, A_TITLE, "Path:", 0);
+    scr_put(0, 7, A_TITLE, curpath, 0);
+    scr_put(0, 79 - (int)sizeof "GR-Tree " VERSION, A_TITLE, "GR-Tree " VERSION, 0);
+
+    for (row = 2; row <= 20; row++)
+        scr_fill(row, RCOL, A_NORMAL, ' ', 20);
+    stat_line(2, "Show", filespec);
+    stat_line(3, "Sort", sort_names[sortmode]);
+    buf[0] = (char)('A' + drive);
+    buf[1] = ':';
+    buf[2] = ' ';
+    strcpy(buf + 3, label);
+    stat_line(5, "Disk", buf);
+    strcat(fmt_num(free_kb, buf), "K");
+    stat_line(6, " Free", buf);
+    if (!files_valid)
+        return;
+    scr_put(8, RCOL, A_NORMAL, "Directory", 0);
+    fmt_num(fcount, buf);
+    if (ftrunc)
+        strcat(buf, "+");
+    stat_line(9, " Files", buf);
+    stat_line(10, " Bytes", fmt_num(fbytes, buf));
+    scr_put(12, RCOL, A_NORMAL, "Tagged", 0);
+    stat_line(13, " Files", fmt_num(ntagged, buf));
+    stat_line(14, " Bytes", fmt_num(tagbytes, buf));
+    if (ftrunc) {
+        scr_put(16, RCOL, A_KEY, "More files than fit:", 0);
+        scr_put(17, RCOL, A_NORMAL, "narrow them with F", 0);
+    }
+}
+
+static void draw_menu(void)
+{
+    if (mode) {
+        scr_menu(22, " FILE  ~A~ttrib  ~C~opy  ~D~elete  ~E~dit hex  ~F~ilespec"
+                     "  ~L~og drive  ~M~ove  ~R~ename");
+        scr_menu(23, "       ~S~ort  ~T~ag  ~U~ntag  ~V~iew  ~W~ildcard tag"
+                     "  e~X~ecute  ~Q~uit");
+        scr_menu(24, " ~CTRL~  ~A~ttrib  ~C~opy  ~D~elete  ~M~ove  ~T~ag"
+                     "  ~U~ntag  ~W~ild untag    ~F1~ help  ~ENTER~ tree");
+    } else {
+        scr_menu(22, " DIR   ~D~elete  ~F~ilespec  ~L~og drive  ~M~ake"
+                     "  ~R~ename  ~S~ort  e~X~ecute  ~Q~uit");
+        scr_menu(23, "       ~+~ open branch   ~-~ close branch"
+                     "   ~F5~ read again");
+        scr_menu(24, "       ~\x18 \x19~ move   ~ENTER~ file window"
+                     "   ~F1~ help");
+    }
+}
+
+static void redraw(void)
+{
+    if (dirty & D_FRAME)
+        draw_frame();
+    if ((dirty & D_TREE) && !mode)
+        draw_tree();
+    if (dirty & D_FILES)
+        draw_files();
+    if (dirty & D_STATS)
+        draw_stats();
+    if (dirty & D_MENU)
+        draw_menu();
+    dirty = 0;
+}
+
+static const char *const help_text[] = {
+    "GR-Tree " VERSION " - keys",
+    "",
+    "Tree                                  File window",
+    "  Up Down PgUp PgDn Home End  move      Up Down PgUp PgDn Home End  move",
+    "  Right or +   open the branch          Space    tag or untag, go down",
+    "  Left or -    close it, or go up       T  U     tag, untag",
+    "  Enter Tab    the file window          Enter Tab Esc   back to the tree",
+    "  M  make a directory                   C  copy       M  move",
+    "  D  remove it (when empty)             D  delete     R  rename",
+    "  R  rename it                          A  attributes (+R -A ...)",
+    "  F5 read the branch again              V  view text  E  edit in hex",
+    "                                        W  tag by wildcard",
+    "Both",
+    "  F  which files to show (*.TXT)        Ctrl with A C D M works on every",
+    "  S  sort by name, extension,           tagged file; Ctrl+T tags all,",
+    "     size or date                       Ctrl+U untags all, Ctrl+W untags",
+    "  L  log another drive                  by wildcard",
+    "  X  run a program or DOS command",
+    "  Q  quit                             Tags last until the directory",
+    "                                      is left or read again.",
+    "Viewer: H hex, T text, E edit, G or F5 go to an offset, F2 save.",
+    "F3 and F4 view and edit with the programs named by the environment",
+    "variables GRTREE_VIEW and GRTREE_EDIT, or as V and E do if not set.",
+    "Press any key"
+};
+
+static void help(void)
+{
+    unsigned i;
+
+    scr_clear();
+    for (i = 0; i < sizeof help_text / sizeof help_text[0]; i++)
+        scr_put(1 + (int)i, 2, i ? A_NORMAL : A_KEY, help_text[i], 0);
+    key_get();
+    dirty = D_ALL;
+}
+
+/* ------------------------------------------------------------------
+ * commands
+ */
+
+static void need_files(void)
+{
+    if (!files_valid) {
+        files_load();
+        dirty |= D_FILES | D_STATS | D_TREE;
+    }
+}
+
+static void tree_move(int to)
+{
+    if (to < 0)
+        to = 0;
+    if (to >= nnodes)
+        to = nnodes - 1;
+    if (to != tcur) {
+        tcur = to;
+        cur_changed();
+    }
+}
+
+static void file_move(int to)
+{
+    int old = fcur, rows = file_rows();
+
+    if (to >= (int)fcount)
+        to = (int)fcount - 1;
+    if (to < 0)
+        to = 0;
+    if (to == fcur || !fcount)
+        return;
+    fcur = to;
+    if (fcur < ftop || fcur >= ftop + rows) {
+        dirty |= D_FILES;
+    } else {
+        draw_file_row((unsigned)old);
+        draw_file_row((unsigned)fcur);
+    }
+}
+
+static void expand(void)
+{
+    int rc = tree_expand(tcur);
+
+    if (rc == -1)
+        notify("This directory cannot be read", dos_error());
+    else if (rc == -2)
+        notify("The tree is full", "Close another branch first");
+    dirty |= D_TREE;
+}
+
+static void log_drive(void)
+{
+    char path[PATHMAX], spec[3];
+    int k;
+
+    prompt_clear();
+    scr_put(22, 1, A_PROMPT, "Log which drive? Press its letter", 0);
+    k = ch_up(key_get());
+    if (k < 'A' || k > 'Z')
+        return;
+    spec[0] = (char)k;
+    spec[1] = ':';
+    spec[2] = 0;
+    if (tree_log(k - 'A') < 0) {
+        path[0] = (char)k;
+        strcpy(path + 1, ": cannot be used");
+        notify(path, crit_error ? dos_error() : "There is no such drive");
+        return;
+    }
+    if (_fullpath(path, spec, PATHMAX))
+        tree_goto(strupr(path));
+    dos_label(drive, label);
+    cur_changed();
+    disk_stat();
+    mode = 0;
+    dirty = D_ALL;
+}
+
+static void set_filespec(void)
+{
+    char spec[INPUTMAX + 1];
+
+    strcpy(spec, filespec);
+    if (!input("Show the files named (wildcards * and ?):", spec, 12))
+        return;
+    if (!spec[0])
+        strcpy(spec, "*.*");
+    strcpy(filespec, strupr(spec));
+    cur_changed();
+    need_files();
+}
+
+static void next_sort(void)
+{
+    char keep[13];
+
+    sortmode = (sortmode + 1) % 4;
+    dirty |= D_STATS | D_FILES;
+    if (!files_valid || !fcount)
+        return;
+    files_name(fcur, keep);
+    files_sort();
+    files_seek(keep);
+}
+
+static void tag_at_cursor(int how)      /* 0 untag, 1 tag, 2 the other */
+{
+    if (!fcount)
+        return;
+    files_tag(fcur, how == 2 ? !flist[fcur].tag : how);
+    draw_file_row((unsigned)fcur);
+    dirty |= D_STATS;
+    file_move(fcur + 1);
+}
+
+static void tag_matching(const char *spec, int on)
+{
+    char name[13];
+    unsigned i;
+
+    for (i = 0; i < fcount; i++) {
+        files_name(i, name);
+        if (wild_match(spec, name))
+            files_tag(i, on);
+    }
+    dirty |= D_FILES | D_STATS;
+}
+
+static void tag_wild(int on)
+{
+    char spec[INPUTMAX + 1];
+
+    strcpy(spec, "*.*");
+    if (input(on ? "Tag the files named (wildcards * and ?):"
+                 : "Untag the files named (wildcards * and ?):", spec, 12) &&
+        spec[0])
+        tag_matching(spec, on);
+}
+
+static void view(int edit)
+{
+    char path[PATHMAX + 16], name[13];
+
+    if (!fcount)
+        return;
+    files_name(fcur, name);
+    path_join(path, curpath, name);
+    view_file(path, edit);
+    /* an edit changes the file's time */
+    if (edit) {
+        files_refresh(name);
+        files_seek(name);
+    }
+}
+
+/* Commands of both the tree and the file window.  1 if k was one. */
+static int common_key(int k)
+{
+    switch (k) {
+    case 'F':
+        set_filespec();
+        break;
+    case 'L':
+        log_drive();
+        break;
+    case 'S':
+        next_sort();
+        break;
+    case 'X':
+        op_exec();
+        break;
+    case 'Q':
+        if (ask("Quit GR-Tree?", "", " ~Y~es   ~N~o", "YN") == 'Y')
+            quit(0);
+        break;
+    case K_F1:
+        help();
+        break;
+    default:
+        return 0;
+    }
+    return 1;
+}
+
+static void tree_key(int k)
+{
+    if (common_key(k))
+        return;
+    switch (k) {
+    case K_UP:
+        tree_move(tcur - 1);
+        break;
+    case K_DOWN:
+        tree_move(tcur + 1);
+        break;
+    case K_PGUP:
+        tree_move(tcur - TREE_ROWS + 1);
+        break;
+    case K_PGDN:
+        tree_move(tcur + TREE_ROWS - 1);
+        break;
+    case K_HOME:
+        tree_move(0);
+        break;
+    case K_END:
+        tree_move(nnodes - 1);
+        break;
+    case K_RIGHT:
+        if (nodes[tcur].flags & NF_OPEN) {
+            tree_move(tcur + 1);
+            break;
+        }
+        /* fall through */
+    case '+':
+        expand();
+        break;
+    case K_LEFT:
+        if (!(nodes[tcur].flags & NF_OPEN)) {
+            tree_move(tree_parent(tcur));
+            break;
+        }
+        /* fall through */
+    case '-':
+        tree_collapse(tcur);
+        dirty |= D_TREE;
+        break;
+    case K_F5:
+        tree_reread(tcur);
+        dos_label(drive, label);
+        cur_changed();
+        disk_stat();
+        break;
+    case K_ENTER:
+    case K_TAB:
+        need_files();
+        mode = 1;
+        dirty = D_ALL;
+        break;
+    case 'M':
+        op_mkdir();
+        break;
+    case 'D':
+        op_rmdir();
+        break;
+    case 'R':
+        op_rendir();
+        break;
+    }
+}
+
+static void file_key(int k)
+{
+    int page = file_rows() - 1;
+
+    if (common_key(k))
+        return;
+    switch (k) {
+    case K_UP:
+        file_move(fcur - 1);
+        break;
+    case K_DOWN:
+        file_move(fcur + 1);
+        break;
+    case K_PGUP:
+        file_move(fcur - page);
+        break;
+    case K_PGDN:
+        file_move(fcur + page);
+        break;
+    case K_HOME:
+        file_move(0);
+        break;
+    case K_END:
+        file_move((int)fcount - 1);
+        break;
+    case K_ENTER:
+    case K_TAB:
+    case K_ESC:
+        mode = 0;
+        dirty = D_ALL;
+        break;
+    case ' ':
+        tag_at_cursor(2);
+        break;
+    case 'T':
+        tag_at_cursor(1);
+        break;
+    case 'U':
+        tag_at_cursor(0);
+        break;
+    case K_CTRL('T'):
+        tag_matching("*.*", 1);
+        break;
+    case K_CTRL('U'):
+        tag_matching("*.*", 0);
+        break;
+    case 'W':
+        tag_wild(1);
+        break;
+    case K_CTRL('W'):
+        tag_wild(0);
+        break;
+    case 'C':
+        op_copy(0, 0);
+        break;
+    case K_CTRL('C'):
+        op_copy(1, 0);
+        break;
+    case 'M':
+        op_copy(0, 1);
+        break;
+    case K_CTRL_M:
+        op_copy(1, 1);
+        break;
+    case 'D':
+        op_delete(0);
+        break;
+    case K_CTRL('D'):
+        op_delete(1);
+        break;
+    case 'R':
+        op_rename();
+        break;
+    case 'A':
+        op_attrib(0);
+        break;
+    case K_CTRL('A'):
+        op_attrib(1);
+        break;
+    case 'V':
+        view(0);
+        break;
+    case 'E':
+        view(1);
+        break;
+    case K_F3:
+        if (!op_tool("GRTREE_VIEW"))
+            view(0);
+        break;
+    case K_F4:
+        if (!op_tool("GRTREE_EDIT"))
+            view(1);
+        break;
+    case K_F5:
+        cur_changed();
+        need_files();
+        break;
+    }
+}
+
+/* ------------------------------------------------------------------
+ * main
+ */
+
+static void usage(FILE *fp)
+{
+    fputs(
+        "Usage: grtree [OPTION]... [DIRECTORY]\n"
+        "GR-Tree: browse a drive's directories and files, and copy, move,\n"
+        "rename, delete, view, edit in hex and run them, from the keyboard.\n"
+        "Starts in DIRECTORY, or in the current directory. F1 lists the keys.\n"
+        "\n"
+        "  -m, --mono       monochrome display on a colour adapter\n"
+        "      --keys=FILE  read the keystrokes from FILE, then quit\n"
+        "  -h, --help       display this help and exit\n"
+        "      --version    output version information and exit\n", fp);
+}
+
+static int bad_arg(const char *what, const char *arg)
+{
+    fputs("grtree: ", stderr);
+    fputs(what, stderr);
+    fputs(" '", stderr);
+    fputs(arg, stderr);
+    fputs("'\nTry 'grtree --help' for more information.\n", stderr);
+    return 1;
+}
+
+int main(int argc, char **argv)
+{
+    char start[PATHMAX];
+    const char *dir = 0, *keys = 0;
+    int mono = 0, i, k;
+
+    for (i = 1; i < argc; i++) {
+        const char *a = argv[i];
+
+        if (strcmp(a, "--help") == 0 || strcmp(a, "-h") == 0 ||
+            strcmp(a, "-?") == 0 || strcmp(a, "/?") == 0) {
+            usage(stdout);
+            return 0;
+        } else if (strcmp(a, "--version") == 0) {
+            fputs("grtree (dos-grtree16) " VERSION "\n", stdout);
+            return 0;
+        } else if (strcmp(a, "--mono") == 0 || strcmp(a, "-m") == 0) {
+            mono = 1;
+        } else if (strncmp(a, "--keys=", 7) == 0 && a[7]) {
+            keys = a + 7;
+        } else if (a[0] == '-') {
+            return bad_arg("unrecognized option", a);
+        } else if (dir) {
+            return bad_arg("extra operand", a);
+        } else {
+            dir = a;
+        }
+    }
+
+    dos_init();
+    home_drive = dos_getdrive();
+    if (!getcwd(home_dir, PATHMAX))
+        strcpy(home_dir, "\\");
+    if (!_fullpath(start, dir ? dir : home_dir, PATHMAX) ||
+        !is_dir(strupr(start)))
+        return bad_arg("not a directory:", dir ? dir : home_dir);
+    if (keys && key_script(keys) < 0)
+        return bad_arg("cannot open", keys);
+    if (!mem_alloc()) {
+        fputs("grtree: not enough memory\n", stderr);
+        return 1;
+    }
+
+    scr_init(mono);
+    screen_on = 1;
+    tree_log(start[0] - 'A');
+    tree_goto(start);
+    dos_label(drive, label);
+    cur_changed();
+    disk_stat();
+    dirty = D_ALL;
+    for (;;) {
+        /* the files are read once the cursor rests, so that moving
+         * through the tree does not wait for every directory */
+        if (!files_valid && !key_pending())
+            need_files();
+        redraw();
+        k = key_get();
+        if (k < 0x100)
+            k = ch_up(k);
+        if (mode)
+            file_key(k);
+        else
+            tree_key(k);
+    }
+}
