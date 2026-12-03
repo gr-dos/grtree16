@@ -52,6 +52,7 @@ has not been run yet for version 0.01.
 | 17 | `X` on a large program, for example an editor | it runs; GR-Tree returns with the directory shown again |
 | 18 | `M`, `R`, `D` in the tree on a scratch directory | made, renamed, removed; `D` on a directory with files is refused |
 | 19 | Ctrl+Break and Ctrl+`C` in the tree | nothing happens; the program does not end |
+| 19a | In the tree and in the file window: hold Ctrl, let go; hold Alt, let go; hold both; either Ctrl and either Alt key | the bottom rows change to `CTRL ...`, `ALT ...` and the version as each goes down and back as it comes up, with no flicker elsewhere; Alt let go does not leave a menu or a stuck key |
 | 20 | `Q`, `Y` | a clear screen, the DOS prompt in the directory you started from |
 | 21 | Start with little memory free (from a shell inside another program, or after loading TSRs) | it starts with a shorter file list, which `F1` gives, or says "not enough memory" and returns |
 | 22 | On a CGA: steps 2 to 5 | usable; note how much snow there is |

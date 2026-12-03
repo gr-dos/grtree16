@@ -759,6 +759,19 @@ keys 103 <<'EOS'
 {FAULT rename 2}{F2}{SNAP C:\S103C.TXT}{ESC}
 {SNAP C:\S103D.TXT}{ESC}n{SNAP C:\S103E.TXT}
 EOS
+# --- the command rows follow Ctrl and Alt as they are held and let go,
+# in the tree and in the file window, and not under a prompt or in the
+# viewer
+keys 104 <<'EOS'
+{SNAP C:\S104A.TXT}{MOD CTRL}{SNAP C:\S104B.TXT}{MOD ALT}{SNAP C:\S104C.TXT}
+{MOD BOTH}{SNAP C:\S104D.TXT}{MOD NONE}{SNAP C:\S104E.TXT}
+{ENTER}{SNAP C:\S104F.TXT}{MOD CTRL}{SNAP C:\S104G.TXT}{MOD ALT}{SNAP C:\S104H.TXT}
+{MOD BOTH}{SNAP C:\S104I.TXT}{MOD CTRL}{SNAP C:\S104J.TXT}{MOD NONE}{SNAP C:\S104K.TXT}
+{MOD CTRL}s{SNAP C:\S104L.TXT}{MOD NONE}{SNAP C:\S104M.TXT}
+d{MOD CTRL}{SNAP C:\S104N.TXT}{ESC}{SNAP C:\S104O.TXT}{MOD NONE}{SNAP C:\S104P.TXT}
+v{MOD ALT}{SNAP C:\S104Q.TXT}{ESC}{SNAP C:\S104R.TXT}{MOD NONE}
+{MOD CTRL}{ESC}{SNAP C:\S104S.TXT}{MOD NONE}{SNAP C:\S104T.TXT}
+EOS
 keys 96 <<'EOS'
 {SNAP C:\S96A.TXT}
 EOS
@@ -932,6 +945,8 @@ grtree --keys=K102.TXT A:\ED
 call rc 102
 grtreef --keys=K103.TXT C:\Z\ZC\EF
 call rc 103
+grtree --keys=K104.TXT C:\Z\ZC\ED
+call rc 104
 grtree --keys=K96.TXT C:\Z\ZC\P\AAAAAAAA\BBBBBBBB\CCCCCCCC\DDDDDDDD\EEEEEEEE\FFFFFFFF
 call rc 96
 time 11:59:56
@@ -1100,7 +1115,7 @@ header() {
 header 10A "^ Path: C:\\\\ {49}$clock ?\$"
 order 10A '+BIG' '+DEST' '+GAMES' '+T' '+V' '+WIDE' '+X'
 has 10A "$(f GRTREE.EXE)"
-has 10A 'DIR   Delete  Filespec'
+has 10A 'DIR       Delete  Filespec'
 has 10B 'Path: C:\T'
 has 10B "$(f ONE.TXT)"
 has 10C 'Path: C:\T\SUB'
@@ -1114,7 +1129,7 @@ has 10F 'Quit GR-Tree?'
 
 # the file window
 rc 11 0
-has 11A 'FILE  Attrib  Copy'
+has 11A 'FILE      Attrib  Copy'
 order 11A "$(f ONE.TXT)" "$(f THREE.TXT)" "$(f TWO.DAT)"
 # the columns: name, size, attributes, date, time
 has 11A 'ONE     .TXT       14 '
@@ -1232,7 +1247,7 @@ check "step 19: a program ran, with memory for it" \
     grep -q '^grtree (dos-grtree16)' c/NEST.TXT
 has 19B 'Command to run in this directory:'
 has 19B 'HELLO.BAT'
-has 19C 'FILE  Attrib'
+has 19C 'FILE      Attrib'
 has 19C "$(f OUT.TXT)"
 check "step 19: a batch file ran" grep -q ran c/X/OUT.TXT
 check "step 19: the current directory is as it was" \
@@ -1329,7 +1344,7 @@ has 30B 'Edit: C:\X\A.TXT'
 rc 31 0
 check "step 31: GRTREE_VIEW ran on the file" grep -q "view A.TXT" c/VIEWED.TXT
 check "step 31: GRTREE_EDIT ran on the file" grep -q "edit A.TXT" c/EDITED.TXT
-has 31A 'FILE  Attrib'
+has 31A 'FILE      Attrib'
 has 31A 'Path: C:\X'
 
 # ------------------------------------------------------------------
@@ -1477,9 +1492,9 @@ fd_no_temp ""
 # F4, F5: the viewer and the hex editor
 rc 49 0
 has 49A 'Cannot read the length of the file'
-has 49B 'FILE  Attrib'
+has 49B 'FILE      Attrib'
 has 49C 'Cannot read the file'
-has 49D 'FILE  Attrib'
+has 49D 'FILE      Attrib'
 has 49E 'Cannot read this part of the file'
 has 49F '00000010  ?? ?? ?? ?? ?? ?? ?? ??-?? ?? ?? ?? ?? ?? ?? ??   ????????????????'
 hasnt 49F 'ABCDEF'
@@ -1494,7 +1509,7 @@ hasnt 49L '??'
 hasnt 49L 'not saved'
 has 49L '000000B0  4A 56 57 58 59 5A 41 42-43 44'
 has 49M 'The changes are saved, but the file cannot be opened again'
-has 49N 'FILE  Attrib'
+has 49N 'FILE      Attrib'
 cp hex.orig hex.want
 printf 'J' | dd of=hex.want bs=1 seek=176 conv=notrunc 2>/dev/null
 printf 'Q' | dd of=hex.want bs=1 conv=notrunc 2>/dev/null
@@ -1782,7 +1797,7 @@ has 97B ' ARC     .TXT   29,704 .a..  2-12-93 10:19:04 am '
 figure 97B Tagged Files 2
 figure 97B Tagged Bytes 16,583
 # the same lines in the small file window under the tree
-has 97C 'DIR   Delete  Filespec'
+has 97C 'DIR       Delete  Filespec'
 has 97C ' ARC     .TXT   29,704 .a..  2-12-93 10:19:04 am '
 
 # The right-hand panel, in XTreeGold's three sections.  No step after
@@ -1852,7 +1867,7 @@ has 100E 'at 000003FF of 00000400'
 has 100F 'at 00000100 of 00000400'
 has 100G 'View: C:\Z\ZC\VB\BIN.DAT'
 has 100H 'Hex:  C:\Z\ZC\VB\BIN.DAT'
-has 100I 'FILE  Attrib'
+has 100I 'FILE      Attrib'
 check "step 100: the binary file is as it was" cmp -s c/Z/ZC/VB/BIN.DAT vb.orig
 has 100J 'View: C:\Z\ZC\VB\EMPTY.TXT'
 has 100J '0 bytes'
@@ -1895,13 +1910,13 @@ order 101I 'first line!' 'Second line' 'third'
 hasnt 101I 'extra'
 has 101I 'Line 4  Col 1  not saved'
 has 101J 'Save the changes to the file?'
-has 101K 'FILE  Attrib'
+has 101K 'FILE      Attrib'
 figure 101K Current Bytes 33
 check "step 101: the edited file" sh -c '
     printf "first line!\r\nSecond line\r\nthird\r\n" | cmp -s - c/Z/ZC/ED/NOTE.TXT'
 # bare line feeds stay as they are; changes can be discarded
 has 101L 'Save the changes to the file?'
-has 101M 'FILE  Attrib'
+has 101M 'FILE      Attrib'
 check "step 101: line feeds kept, and discarded changes not written" sh -c '
     printf "ax\nb\n" | cmp -s - c/Z/ZC/ED/UNIX.TXT'
 check "step 101: no temporary file is left" sh -c '! ls c/Z/ZC/ED | grep -q "~GRT"'
@@ -1911,7 +1926,7 @@ check "step 102: the hidden file was saved" sh -c '
     mcopy -n -i fd.img ::ED/HID.TXT ed.out && printf "hidden!\r\n" | cmp -s - ed.out'
 attr_is ED/HID.TXT AH
 has 102B 'The file is read-only'
-has 102C 'FILE  Attrib'
+has 102C 'FILE      Attrib'
 check "step 102: the read-only file is as it was" fd_same ED/RO.TXT ed.tmp
 attr_is ED/RO.TXT AR
 check "step 102: no temporary file is left" sh -c '
@@ -1921,9 +1936,51 @@ for x in A B C; do
     has 103$x 'Cannot save the file; it is as it was'
 done
 has 103D 'not saved'
-has 103E 'FILE  Attrib'
+has 103E 'FILE      Attrib'
 check "step 103: the file is as it was after each failed save" cmp -s c/Z/ZC/EF/F.TXT ef.orig
 check "step 103: no temporary file is left" sh -c '! ls c/Z/ZC/EF | grep -q "~GRT"'
+
+# The command rows while Ctrl and Alt are held
+rc 104 0
+has 104A 'DIR       Delete  Filespec'
+hasnt 104A 'CTRL'
+has 104B 'CTRL DIR  no Ctrl commands in the tree'
+hasnt 104B 'Delete  Filespec'
+has 104C 'ALT DIR   no Alt commands'
+hasnt 104C 'CTRL'
+has 104D "GR-Tree $(cat "$top/VERSION")"
+hasnt 104D 'DIR  '
+hasnt 104D 'COMMANDS'
+has 104E 'DIR       Delete  Filespec'
+has 104F 'FILE      Attrib  Copy  Delete  Edit  Filespec'
+has 104F 'COMMANDS  Sort:name  Tag  Untag  View'
+hasnt 104F 'CTRL'
+has 104G 'CTRL FILE Attrib  Copy  Delete  Move  Tag  Untag  Wildcard untag'
+has 104G 'COMMANDS  Attrib, Copy, Delete, Move: every tagged file'
+hasnt 104G 'Filespec'
+hasnt 104G 'F1 help'
+has 104H 'ALT FILE  no Alt commands'
+hasnt 104H 'COMMANDS'
+has 104I "GR-Tree $(cat "$top/VERSION")"
+hasnt 104I 'COMMANDS'
+has 104J 'CTRL FILE Attrib'
+has 104K 'FILE      Attrib  Copy  Delete  Edit  Filespec'
+# a key with Ctrl held that is not a Ctrl command: the rows stay Ctrl's
+has 104L 'CTRL FILE Attrib'
+has 104M 'COMMANDS  Sort:ext'
+# under a prompt the rows are the prompt's, until it has gone
+has 104N 'Yes   No'
+hasnt 104N 'COMMANDS'
+hasnt 104N 'CTRL FILE'
+has 104O 'CTRL FILE Attrib'
+has 104P 'FILE      Attrib'
+# nor in the viewer, and the rows are right on coming back
+has 104Q 'View: C:\Z\ZC\ED'
+hasnt 104Q 'ALT FILE'
+has 104R 'ALT FILE  no Alt commands'
+# and in the tree again
+has 104S 'CTRL DIR  no Ctrl commands in the tree'
+has 104T 'DIR       Delete  Filespec'
 
 # The clock, with DOS's time set before each step: 6 seconds take it
 # past noon, and past midnight into the next day.
@@ -1934,7 +1991,7 @@ header 94B "^ Path: C:\\\\T {48}$today 12:00:0[0-9] pm ?\$"
 hasnt 94C "$today"
 header 94D "^ Path: C:\\\\T {48}$today 12:00:0[0-9] pm ?\$"
 rc 95 0
-has 95A 'FILE  Attrib  Copy'
+has 95A 'FILE      Attrib  Copy'
 header 95A "^ Path: C:\\\\T {48}$today 11:59:5[4-9] pm ?\$"
 header 95B "^ Path: C:\\\\T {48}$tomorrow 12:00:0[0-9] am ?\$"
 # 51 columns for the path, and one blank before the clock

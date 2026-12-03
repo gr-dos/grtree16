@@ -148,7 +148,9 @@ static void scr_snap(const char *path)
  * character: a cursor or function key, {^X} for Ctrl+X, {LB} for a
  * left brace.  {SNAP file} is not a key: it writes the screen to the
  * file; nor is {WAIT n}, which waits n seconds as the keyboard is
- * waited for.  The program ends when the script does.
+ * waited for; nor {MOD CTRL}, {MOD ALT}, {MOD BOTH} and {MOD NONE},
+ * which say what modifier keys are held from then on.  The program
+ * ends when the script does.
  *
  * While the keyboard is waited for, the processor is halted until the
  * next interrupt, of which the timer's comes 18.2 times a second, and
@@ -164,6 +166,22 @@ extern void cpu_halt(void);
 unsigned key_ticks(void)
 {
     return *(unsigned __far *)MK_FP(0x40, 0x6C);
+}
+
+/* The modifier keys a script says are held ({MOD name}). */
+static unsigned script_mods;
+static int script;          /* the script's handle (below) */
+
+/* The BIOS keeps the shift state at 0040:0017, which is what INT 16h
+ * function 2 returns: bit 2 is Ctrl, bit 3 Alt, either key of each. */
+unsigned key_mods(void)
+{
+    unsigned f;
+
+    if (script >= 0)
+        return script_mods;
+    f = *(uchar __far *)MK_FP(0x40, 0x17);
+    return (f & 4 ? MOD_CTRL : 0) | (f & 8 ? MOD_ALT : 0);
 }
 
 /* Waits for a timer tick or a key, whichever interrupt comes first. */
@@ -248,6 +266,21 @@ static int script_key(void)
             die("unfinished key name in the script: ", name);
         if (memcmp(name, "SNAP ", 5) == 0) {
             scr_snap(name + 5);
+            continue;
+        }
+        if (memcmp(name, "MOD ", 4) == 0) {
+            if (strcmp(name + 4, "CTRL") == 0)
+                script_mods = MOD_CTRL;
+            else if (strcmp(name + 4, "ALT") == 0)
+                script_mods = MOD_ALT;
+            else if (strcmp(name + 4, "BOTH") == 0)
+                script_mods = MOD_CTRL | MOD_ALT;
+            else if (strcmp(name + 4, "NONE") == 0)
+                script_mods = 0;
+            else
+                die("not a modifier key in the script: ", name);
+            if (key_idle)
+                key_idle();
             continue;
         }
         if (memcmp(name, "WAIT ", 5) == 0) {
