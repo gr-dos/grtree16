@@ -287,6 +287,15 @@ static void test_parse_attr(void)
 {
     unsigned set = 99, clear = 99;
 
+    /* the letters in any order, whatever order the prompt names */
+    OK(parse_attr("+rash", &set, &clear) && clear == 0 &&
+       set == (AT_RDONLY | AT_ARCH | AT_SYSTEM | AT_HIDDEN));
+    OK(parse_attr("+hsar", &set, &clear) && clear == 0 &&
+       set == (AT_RDONLY | AT_ARCH | AT_SYSTEM | AT_HIDDEN));
+    OK(parse_attr("-h +a -s +r", &set, &clear) &&
+       set == (AT_ARCH | AT_RDONLY) && clear == (AT_HIDDEN | AT_SYSTEM));
+    OK(parse_attr("-sh+ra", &set, &clear) &&
+       set == (AT_ARCH | AT_RDONLY) && clear == (AT_HIDDEN | AT_SYSTEM));
     OK(parse_attr("+R", &set, &clear) && set == AT_RDONLY && clear == 0);
     OK(parse_attr("-a", &set, &clear) && set == 0 && clear == AT_ARCH);
     OK(parse_attr("+r +h", &set, &clear) &&

@@ -261,6 +261,12 @@ truncate -s 12345678 c/Z/ZC/SZ/C.DAT
 truncate -s 100000000 c/Z/ZC/SZ/D.DAT
 truncate -s 1234567890 c/Z/ZC/SZ/E.DAT
 
+# for the attribute prompt, on the floppy: two plain files
+mmd -i fd.img ::AP
+printf 'one\r\n' > ap.tmp
+mcopy -i fd.img ap.tmp ::AP/ONE.TXT
+mcopy -i fd.img ap.tmp ::AP/TWO.TXT
+
 # a path longer than the header has room for beside the clock
 mkdir -p c/Z/ZC/P/AAAAAAAA/BBBBBBBB/CCCCCCCC/DDDDDDDD/EEEEEEEE/FFFFFFFF
 
@@ -718,6 +724,15 @@ EOS
 keys 95 <<'EOS'
 {ENTER}{SNAP C:\S95A.TXT}{WAIT 6}{SNAP C:\S95B.TXT}
 EOS
+# --- the attribute prompt names the attributes in the order they are
+# shown, for one file and for tagged files; they may be typed in any
+# order (on the floppy, where attributes are real)
+keys 113 <<'EOS'
+{ENTER}a{SNAP C:\S113A.TXT}+hsr{ENTER}{SNAP C:\S113B.TXT}
+a{SNAP C:\S113C.TXT}-s -h -r{ENTER}{SNAP C:\S113D.TXT}
+{^T}{^A}{SNAP C:\S113E.TXT}-a+r{ENTER}{SNAP C:\S113F.TXT}
+{^A}+a-r{ENTER}{^U}{SNAP C:\S113G.TXT}
+EOS
 # --- large files: tagging one does not change the size shown, and the
 # sizes sort and add up as their bytes
 keys 112 <<'EOS'
@@ -1046,6 +1061,8 @@ grtreef --keys=K107.TXT C:\Z\ZC\EH
 call rc 107
 grtree --keys=K96.TXT C:\Z\ZC\P\AAAAAAAA\BBBBBBBB\CCCCCCCC\DDDDDDDD\EEEEEEEE\FFFFFFFF
 call rc 96
+grtree --keys=K113.TXT A:\AP
+call rc 113
 grtree --keys=K112.TXT C:\Z\ZC\SZ
 call rc 112
 grtreef --keys=K111.TXT C:\T
@@ -2221,6 +2238,23 @@ header 94B "^ Path: C:\\\\T {48}$today 12:00:0[0-9] pm ?\$"
 # not on the help screen, and back with the header
 hasnt 94C "$today"
 header 94D "^ Path: C:\\\\T {48}$today 12:00:0[0-9] pm ?\$"
+# The attribute prompt: R A S H, as the list and the brackets have them
+rc 113 0
+has 113A 'Attributes of ONE.TXT [.a..] (+ or -, then R A S H):'
+hasnt 113A 'R H S A'
+# (hidden and system, so in lower case)
+has 113B ' one     .txt        5 rash '
+has 113C 'Attributes of ONE.TXT [rash] (+ or -, then R A S H):'
+has 113D ' ONE     .TXT        5 .a.. '
+has 113E 'Attributes of 2 tagged files (+ or -, then R A S H):'
+hasnt 113E 'R H S A'
+has 113F " ONE     .TXT$mark       5 r... "
+has 113F " TWO     .TXT$mark       5 r... "
+has 113G ' ONE     .TXT        5 .a.. '
+has 113G ' TWO     .TXT        5 .a.. '
+attr_is AP/ONE.TXT A
+attr_is AP/TWO.TXT A
+
 # The size column: eight columns after the mark's, tagged or not
 rc 112 0
 sizes() {
