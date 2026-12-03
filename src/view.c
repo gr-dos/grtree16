@@ -3,8 +3,10 @@
  *
  * V shows a text file as text and a binary file in hex (looks_binary);
  * H and T change between the two.  Nothing can be changed in a file
- * opened with V: the hex display is then the hex editor's without its
- * editing.  E opens the hex editor.
+ * opened with V, and its hex display (view_hex_ro) is a viewer as the
+ * text one is: it moves over the file by rows and pages and has no
+ * cursor.  E opens the hex editor (view_hex), which has a cursor on a
+ * byte, also before editing starts.
  *
  * Neither holds the file in memory, so its size does not matter.  The
  * text viewer keeps the file offset of the top line and reads through
@@ -224,6 +226,7 @@ static int herr;                    /* 1 none of it was, 2 not all */
 static int hpartial;                /* a failed save left changes in the file */
 static unsigned long htop, hpos;
 static int hfield, hnib, hedit;
+static int hcursor;                 /* the byte at hpos is shown as the cursor's */
 
 /* The first change at or after off. */
 static int patch_find(unsigned long off)
@@ -291,7 +294,7 @@ static void hex_row(int r)
     }
     scr_put(1 + r, 0, A_NORMAL, line, 80);
     /* the byte at the cursor, in both columns */
-    if (vsize && hpos >= off && hpos < off + 16) {
+    if (hcursor && vsize && hpos >= off && hpos < off + 16) {
         i = (unsigned)(hpos - off);
         line[HEXCOL + i * 3 + 2] = 0;
         scr_put(1 + r, HEXCOL + i * 3, A_SEL, line + HEXCOL + i * 3, 2);
@@ -451,7 +454,90 @@ static int hex_digit(int k)
     return -1;
 }
 
-/* Returns 'T' to change to the text viewer, 0 to leave. */
+/* Reads the page at htop and says so if it could not all be read. */
+static void show_page(void)
+{
+    load_page();
+    if (herr == 1)
+        notify("Cannot read this part of the file", dos_error());
+    else if (herr)
+        notify("Cannot read all of this part of the file",
+               "The bytes shown as ?? were not read");
+}
+
+/* The hex display of a file opened to view (V).  It moves over the
+ * file as the text viewer does, a row or a page at a time, and has no
+ * cursor: no byte is picked out, and the title has the offset of the
+ * first row.  The last page ends with the file's last row, so Down
+ * and PgDn stop there.  Returns 'T' to change to the text viewer, 0 to
+ * leave. */
+static int view_hex_ro(void)
+{
+    char buf[INPUTMAX + 1];
+    /* the first row of the last page */
+    unsigned long maxtop = vsize > HPAGE ?
+                           ((vsize - 1) & ~15UL) - (HPAGE - 16) : 0;
+    unsigned long to;
+    int k, r;
+
+    scr_clear();
+    hedit = hcursor = 0;
+    to = htop;
+    htop = ~0UL;
+    for (;;) {
+        to &= ~15UL;
+        if (to > maxtop)
+            to = maxtop;
+        if (to != htop) {
+            htop = to;
+            show_page();
+            for (r = 0; r < HROWS; r++)
+                hex_row(r);
+            hex_menu();
+        }
+        strcpy(buf, "at ");
+        fmt_hex(htop, 8, buf + 3);
+        strcat(buf, " of ");
+        fmt_hex(vsize, 8, buf + 15);
+        title("Hex:", buf);
+        k = key_get();
+        switch (k) {
+        case K_UP:   to = htop >= 16 ? htop - 16 : 0; break;
+        case K_DOWN: to = htop + 16; break;
+        case K_PGUP: to = htop >= HPAGE - 16 ? htop - (HPAGE - 16) : 0; break;
+        case K_PGDN: to = htop + (HPAGE - 16); break;
+        case K_HOME: to = 0; break;
+        case K_END:  to = maxtop; break;
+        case K_ESC:
+        case K_ENTER:
+            return 0;
+        case K_F5:
+        goto_offset:
+            buf[0] = 0;
+            if (input("Go to offset (hexadecimal):", buf, 8) && buf[0] &&
+                !parse_hex(buf, &to)) {
+                notify("Not a hexadecimal number", buf);
+                to = htop;
+            }
+            /* the rows under the prompt */
+            hex_menu();
+            break;
+        default:
+            switch (ch_up(k)) {
+            case 'G':
+                goto goto_offset;
+            case 'T':
+                return 'T';
+            case 'Q':
+                return 0;
+            }
+        }
+    }
+}
+
+/* The hex editor (E), and its display before editing starts or when
+ * it cannot: a cursor on one byte, which the keys move.  Returns 'T'
+ * to change to the text viewer, 0 to leave. */
 static int view_hex(int edit)
 {
     char buf[INPUTMAX + 1];
@@ -459,6 +545,7 @@ static int view_hex(int edit)
     int full = 1, load = 1, k, d, r;
 
     scr_clear();
+    hcursor = 1;
     hedit = edit && start_edit();
     for (;;) {
         if (hpos < htop || hpos >= htop + HPAGE) {
@@ -468,14 +555,9 @@ static int view_hex(int edit)
             load = 1;
         }
         if (load) {
-            load_page();
+            show_page();
             load = 0;
             full = 1;
-            if (herr == 1)
-                notify("Cannot read this part of the file", dos_error());
-            else if (herr)
-                notify("Cannot read all of this part of the file",
-                       "The bytes shown as ?? were not read");
         }
         if (full) {
             for (r = 0; r < HROWS; r++)
@@ -656,7 +738,7 @@ int view_file(const char *path, int edit)
     may_edit = edit;
     m = edit || looks_binary() ? 'H' : 'T';
     while (m) {
-        m = m == 'H' ? view_hex(edit) : view_text();
+        m = m != 'H' ? view_text() : may_edit ? view_hex(edit) : view_hex_ro();
         edit = 0;
     }
     if (vh >= 0)
