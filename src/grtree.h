@@ -164,7 +164,7 @@ unsigned dos_findfirst(const char *path, unsigned attr, struct find_t *f);
 enum {
     F_OPEN, F_CREAT, F_READ, F_SHORT, F_WRITE, F_CLOSE, F_SEEK, F_RENAME,
     F_UNLINK, F_GETTIME, F_SETTIME, F_GETATTR, F_SETATTR, F_ALLOC,
-    F_LOOKUP, F_MISS, F_OLDDOS, F_FIND, F_COUNT
+    F_LOOKUP, F_MISS, F_OLDDOS, F_FIND, F_LOST, F_COUNT
 };
 /* Arms "name [nth [count]]"; -1 if there is no fault of that name. */
 int  fault_arm(const char *spec);
@@ -291,14 +291,19 @@ int  op_tool(const char *var);
  * puts it in its place, as a copy onto a file does (ops.c, "copy and
  * move").  file_scratch creates a new temporary file in the directory
  * of the path: 0, or -1.  file_replace puts the temporary file, closed,
- * in the place of the file dst: 0; 1 if the old file could not be
- * removed afterwards and is left under a temporary name; -1 if it
- * failed, with the temporary file removed and dst as it was, unless
- * file_stale says a file was left behind (the user has been told).
- * file_why is why the last of these, or the DOS call since, failed. */
+ * in the place of the file dst, or under its name if no file has it:
+ *    0  done
+ *    1  done, but the old file could not be removed and is left under
+ *       the temporary name in aside
+ *   -1  failed; the temporary file is removed and dst is as it was
+ *   -2  failed, and the old file could not be put back under its name
+ *       either: it is whole under the name in aside, and no file is dst
+ * The user has been told of a file left behind, which file_stale says
+ * there is.  file_why is why the last of these, or the DOS call since,
+ * failed.  aside has room for PATHMAX + 16 characters. */
 int  file_scratch(const char *path, char *tmp, int *h);
 void file_discard(const char *tmp);
-int  file_replace(const char *tmp, const char *dst);
+int  file_replace(const char *tmp, const char *dst, char *aside);
 int  file_stale(void);
 const char *file_why(void);
 

@@ -40,7 +40,9 @@ static const char *const fault_names[F_COUNT] = {
      * whatever is; olddos: x_creatnew does what it does on DOS 2 */
     "lookup", "miss", "olddos",
     /* find: a directory cannot be read */
-    "find"
+    "find",
+    /* lost: a write says it wrote every byte and wrote one fewer */
+    "lost"
 };
 static unsigned fault_nth[F_COUNT], fault_count[F_COUNT];
 
@@ -329,6 +331,10 @@ int x_write(int h, const void __far *buf, unsigned n)
     unsigned w;
 
     FAULT(F_WRITE, -1);
+#ifdef FAULTS
+    if (n && fault(F_LOST))
+        return _dos_write(h, buf, n - 1, &w) ? -1 : 0;
+#endif
     if (_dos_write(h, buf, n, &w))
         return -1;
     if (w != n) {
