@@ -165,6 +165,43 @@ static void test_path(void)
     STR(b, "C:\\...\\CCCCCCCC\\DDDDDDDD\\EEEEEEEE\\FFFFFFFF\\GGGGGGGG");
 }
 
+static void test_clock_due(void)
+{
+    unsigned now;
+
+    /* not within a second of the last change, whenever DOS was asked */
+    for (now = 100; now < 118; now++) {
+        OK(!clock_due(now, 100, 100));
+        OK(!clock_due(now, 100, now - 1));
+    }
+    /* then at each tick while the second is due */
+    for (now = 118; now <= 121; now++) {
+        OK(clock_due(now, 100, 100));
+        OK(clock_due(now, 100, now - 1));
+        /* but once in a tick */
+        OK(!clock_due(now, 100, now));
+    }
+    /* a clock that has stopped: every ninth tick from then on */
+    OK(!clock_due(122, 100, 121));
+    OK(!clock_due(129, 100, 121));
+    OK(clock_due(130, 100, 121));
+    OK(!clock_due(130, 100, 130));
+    OK(!clock_due(138, 100, 130));
+    OK(clock_due(139, 100, 130));
+    OK(!clock_due(5000, 100, 4992));
+    OK(clock_due(5000, 100, 4991));
+    /* not looked at for a while: at once, and once */
+    OK(clock_due(900, 100, 100));
+    OK(!clock_due(900, 100, 900));
+    /* the count wraps */
+    OK(!clock_due(5, 65530u, 65530u));
+    OK(clock_due(12, 65530u, 65530u));
+    OK(clock_due(13, 65530u, 12));
+    OK(!clock_due(13, 65530u, 13));
+    OK(clock_due(3, 65000u, 65530u));
+    OK(!clock_due(3, 65000u, 65531u));
+}
+
 static void test_is_binary(void)
 {
     int c;
@@ -288,6 +325,7 @@ int main(void)
     test_formats();
     test_clock();
     test_path();
+    test_clock_due();
     test_is_binary();
     test_parse_hex();
     test_parse_num();

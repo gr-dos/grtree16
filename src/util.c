@@ -89,6 +89,18 @@ static void pair(char *p, unsigned v, unsigned pad)
     p[1] = (char)('0' + v % 10);
 }
 
+int clock_due(unsigned now, unsigned shown, unsigned polled)
+{
+    /* 16 bits, as the tick counts are, where unsigned is wider */
+    unsigned since = (now - shown) & 0xFFFFu, idle = (now - polled) & 0xFFFFu;
+
+    if (since < CLOCK_SECOND || !idle)
+        return 0;
+    if (since <= CLOCK_SECOND + CLOCK_LATE)
+        return 1;
+    return idle >= CLOCK_STALL;
+}
+
 char *fmt_clock(unsigned year, unsigned month, unsigned day,
                 unsigned hour, unsigned min, unsigned sec, char *buf)
 {

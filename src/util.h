@@ -34,6 +34,21 @@ char *fmt_num(unsigned long v, char *buf);
 /* v as exactly `digits` upper-case hexadecimal digits.  Returns buf. */
 char *fmt_hex(unsigned long v, int digits, char *buf);
 
+/* Whether the header's clock should ask DOS the time now.  The three
+ * are counts of timer ticks (18.2 a second) that wrap at 65,536: now,
+ * when the time shown last changed, and when DOS was last asked.
+ *
+ * Not within a second of the change; then once a tick for
+ * CLOCK_LATE ticks, in which the next second comes; and if it has not
+ * come by then, because the clock has stopped or was set back, once
+ * every CLOCK_STALL ticks.  Never twice in a tick.  (When the count
+ * wraps with the clock stopped, an hour on, DOS is not asked for one
+ * second.) */
+#define CLOCK_SECOND 18
+#define CLOCK_LATE   3
+#define CLOCK_STALL  9
+int clock_due(unsigned now, unsigned shown, unsigned polled);
+
 /* A date and a time of day as the header shows them, MM-DD-YY and a
  * 12-hour clock: "12-03-26  4:39:47 am" (21 bytes).  The hour, 0 to
  * 23, takes two columns; 0 is 12 am and 12 is 12 pm.  Returns buf. */
