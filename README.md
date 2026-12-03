@@ -358,6 +358,9 @@ file, with the line and column at the top.
 - Typing inserts; there is no overwrite mode, search, or copying of
   text. A line longer than the screen is not wrapped: the display moves
   sideways with the cursor. Tabs go to every eighth column.
+- A line may be as wide as its tabs make it: columns are counted past
+  65,535 (a file of tabs that fits the editor is 524,160 columns
+  wide), and the bytes of such a line are not changed to show it.
 - The file's bytes are kept as they are. A line ends at a line feed,
   with or without a carriage return before it, and each line keeps the
   ending it had; Enter puts in both. An end-of-file mark (1Ah) is an
@@ -658,6 +661,12 @@ byte-identical `grtree.exe`, which CI checks.
   not drawn over, and the rows after each has gone. The script's
   `{MOD name}` stands for the keys, so the BIOS's own flags are read
   only on a real keyboard: `docs/HARDWARE.md` step 19a.
+- **Wide lines in the text editor** (`tests/run.sh`): a line of 8,191
+  tabs and sixteen characters, which end on both sides of column
+  65,535, and one of 9,000 tabs: the column shown and the characters
+  in view at the end of each, a column at a time across the boundary,
+  a character typed there, Down and Up keeping the column, a short
+  line bringing the display back, and the file saved with its tabs.
 - **The room on the disk after an edit** (`tests/run.sh`, test
   build): on the floppy image, whose clusters are 512 bytes, a text
   file of 500 bytes grown to 520 and shrunk to 450 in the text editor,

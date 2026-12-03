@@ -14,6 +14,10 @@
  * block and the bytes after it at the end, so typing and deleting move
  * nothing, and moving the cursor moves a byte across the gap.
  *
+ * A line is as long as it is: it is not wrapped, the display moves
+ * sideways with the cursor, and columns are counted in 32 bits
+ * (colnum), since a line of tabs has more of them than 65,535.
+ *
  * The file's bytes are kept as they are.  A line ends at a line feed;
  * a carriage return before it belongs to the line end and is not
  * shown, and the cursor does not come to rest between the two.  Enter
@@ -40,8 +44,13 @@ static unsigned cap;        /* the block's size */
 static unsigned gs, ge;     /* the gap: the cursor is at gs */
 static unsigned top;        /* where the first line shown starts */
 static unsigned line, topline;      /* of the cursor, of the first row */
-static unsigned left;       /* the first column shown */
-static unsigned want;       /* the column Up and Down make for */
+/* A column of the display.  Tabs make a line of the file wider than
+ * its bytes: a block of 65,520 bytes of them is 524,160 columns, so a
+ * column does not fit in 16 bits as an offset in the text does. */
+typedef unsigned long colnum;
+
+static colnum left;         /* the first column shown */
+static colnum want;         /* the column Up and Down make for */
 static int changed;
 static unsigned eattr;      /* the file's attributes */
 static int orphan;          /* a save failed and could not put the file
@@ -107,15 +116,16 @@ static unsigned line_start(void)
 }
 
 /* The column after a character at column col. */
-static unsigned next_col(unsigned col, int c)
+static colnum next_col(colnum col, int c)
 {
     return c == '\t' ? (col | 7) + 1 : col + 1;
 }
 
 /* The cursor's column on the display, from 0. */
-static unsigned column(void)
+static colnum column(void)
 {
-    unsigned i, col = 0;
+    unsigned i;
+    colnum col = 0;
 
     for (i = line_start(); i < gs; i++)
         col = next_col(col, (uchar)buf[i]);
@@ -131,7 +141,7 @@ static void to_line_start(void)
 /* Along the line to the wanted column, or to the line's end. */
 static void to_column(void)
 {
-    unsigned col = 0;
+    colnum col = 0;
 
     while (!at_eol() && next_col(col, (uchar)buf[ge]) <= want) {
         col = next_col(col, (uchar)buf[ge]);
@@ -217,7 +227,8 @@ static void del_line(void)
 static unsigned show_line(unsigned off, int row)
 {
     char out[81];
-    unsigned n = length(), col = 0, next;
+    unsigned n = length();
+    colnum col = 0, next;
     int c;
 
     memset(out, ' ', 80);
@@ -229,7 +240,7 @@ static unsigned show_line(unsigned off, int row)
             continue;
         /* a tab is its blanks; a null would end the row */
         if (c != '\t' && c != 0 && col >= left && col < left + 80)
-            out[col - left] = (char)c;
+            out[(unsigned)(col - left)] = (char)c;
         col = next;
     }
     scr_put(row, 0, A_NORMAL, out, 80);
@@ -243,7 +254,7 @@ static void show_title(void)
     strcpy(state, "Line ");
     strcat(state, fmt_num((unsigned long)line + 1, num));
     strcat(state, "  Col ");
-    strcat(state, fmt_num((unsigned long)column() + 1, num));
+    strcat(state, fmt_num(column() + 1, num));
     if (changed)
         strcat(state, "  not saved");
     scr_fill(0, 0, A_TITLE, ' ', 80);
@@ -256,7 +267,7 @@ static void show_title(void)
  * shown.  Returns whether what is shown moved. */
 static int scroll(void)
 {
-    unsigned col = column();
+    colnum col = column();
     int moved = 0;
 
     if (line < topline) {
@@ -272,10 +283,10 @@ static int scroll(void)
         moved = 1;
     }
     if (col < left) {
-        left = col & ~7u;
+        left = col & ~7UL;
         moved = 1;
     } else if (col >= left + 80) {
-        left = (col - 72) & ~7u;
+        left = (col - 72) & ~7UL;
         moved = 1;
     }
     return moved;
