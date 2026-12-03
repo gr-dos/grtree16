@@ -34,6 +34,11 @@ typedef unsigned char uchar;
 #define K_PGDN   (K_EXT | 0x51)
 #define K_INS    (K_EXT | 0x52)
 #define K_DEL    (K_EXT | 0x53)
+/* with Ctrl */
+#define K_CHOME  (K_EXT | 0x77)
+#define K_CEND   (K_EXT | 0x75)
+#define K_CPGUP  (K_EXT | 0x84)
+#define K_CPGDN  (K_EXT | 0x76)
 #define K_F1     (K_EXT | 0x3B)
 #define K_F2     (K_EXT | 0x3C)
 #define K_F3     (K_EXT | 0x3D)
@@ -155,7 +160,7 @@ unsigned dos_findfirst(const char *path, unsigned attr, struct find_t *f);
 enum {
     F_OPEN, F_CREAT, F_READ, F_SHORT, F_WRITE, F_CLOSE, F_SEEK, F_RENAME,
     F_UNLINK, F_GETTIME, F_SETTIME, F_GETATTR, F_SETATTR, F_ALLOC,
-    F_LOOKUP, F_MISS, F_OLDDOS, F_FIND, F_COUNT
+    F_LOOKUP, F_MISS, F_OLDDOS, F_FIND, F_LOST, F_COUNT
 };
 /* Arms "name [nth [count]]"; -1 if there is no fault of that name. */
 int  fault_arm(const char *spec);
@@ -277,6 +282,34 @@ void op_exec(void);
 /* Runs the program the environment variable names on the file at the
  * cursor.  0, doing nothing, if the variable is not set. */
 int  op_tool(const char *var);
+
+/* For a command that writes a file beside an existing one and then
+ * puts it in its place, as a copy onto a file does (ops.c, "copy and
+ * move").  file_scratch creates a new temporary file in the directory
+ * of the path: 0, or -1.  file_replace puts the temporary file, closed,
+ * in the place of the file dst, or under its name if no file has it:
+ *    0  done
+ *    1  done, but the old file could not be removed and is left under
+ *       the temporary name in aside
+ *   -1  failed; the temporary file is removed and dst is as it was
+ *   -2  failed, and the old file could not be put back under its name
+ *       either: it is whole under the name in aside, and no file is dst
+ * The user has been told of a file left behind, which file_stale says
+ * there is.  file_why is why the last of these, or the DOS call since,
+ * failed.  aside has room for PATHMAX + 16 characters. */
+int  file_scratch(const char *path, char *tmp, int *h);
+void file_discard(const char *tmp);
+int  file_replace(const char *tmp, const char *dst, char *aside);
+int  file_stale(void);
+const char *file_why(void);
+
+/* ---- edit.c: the text editor ---- */
+
+/* Edits the file as text.  0 if it was not written, 1 if it was, 2 if
+ * it was and the directory has to be read again; -1, having done
+ * nothing, if the file is not text or is too large (which it says):
+ * the hex editor is for those. */
+int  edit_file(const char *path);
 
 /* ---- view.c: the text viewer and the hex viewer and editor ---- */
 

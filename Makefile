@@ -31,7 +31,8 @@ HOSTCC     ?= cc
 HOSTCFLAGS ?= -std=c99 -pedantic -Wall -Wextra -Werror -O2
 
 SRCS = src/main.c src/screen.c src/dosx.c src/tree.c src/files.c \
-       src/ops.c src/view.c src/util.c src/cache.c
+       src/ops.c src/view.c src/util.c src/cache.c \
+       src/edit.c
 HDRS = src/grtree.h src/util.h
 
 OBJS = $(patsubst src/%.c,build/dos/%.obj,$(SRCS))

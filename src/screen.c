@@ -201,7 +201,9 @@ static const struct {
     { "RIGHT", K_RIGHT }, { "HOME", K_HOME }, { "END", K_END },
     { "PGUP", K_PGUP }, { "PGDN", K_PGDN }, { "INS", K_INS },
     { "DEL", K_DEL }, { "ENTER", K_ENTER }, { "ESC", K_ESC },
-    { "TAB", K_TAB }, { "BS", K_BS }, { "SPACE", ' ' }, { "LB", '{' }
+    { "TAB", K_TAB }, { "BS", K_BS }, { "SPACE", ' ' }, { "LB", '{' },
+    { "^HOME", K_CHOME }, { "^END", K_CEND }, { "^PGUP", K_CPGUP },
+    { "^PGDN", K_CPGDN }
 };
 
 static int script = -1;

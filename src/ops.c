@@ -195,13 +195,16 @@ static void discard(const char *path)
     }
 }
 
-/* Renames the file that was set aside back to its name. */
-static void restore(const char *aside, const char *dst)
+/* Renames the file that was set aside back to its name.  -1, having
+ * said so, if it could not be. */
+static int restore(const char *aside, const char *dst)
 {
     if (aside[0] && x_rename(aside, dst)) {
         stale = 1;
         notify("The existing file could not be put back. It is kept as:", aside);
+        return -1;
     }
+    return 0;
 }
 
 /* Copies src to a new temporary file in dst's directory, whose name
@@ -287,6 +290,62 @@ fail:
     if (made)
         discard(tmp);
     return -1;
+}
+
+int file_scratch(const char *path, char *tmp, int *h)
+{
+    why = 0;
+    stale = 0;
+    return scratch_create(path, tmp, h);
+}
+
+void file_discard(const char *tmp)
+{
+    discard(tmp);
+}
+
+int file_replace(const char *tmp, const char *dst, char *aside)
+{
+    int r;
+
+    aside[0] = 0;
+    /* no file has the name, after an earlier failure to put one back:
+     * there is nothing to set aside */
+    if (dos_lookup(dst) == 0) {
+        if (x_rename(tmp, dst)) {
+            reason((const char *)0);
+            discard(tmp);
+            return -1;
+        }
+        return 0;
+    }
+    if (set_aside(dst, aside)) {
+        discard(tmp);
+        return -1;
+    }
+    if (x_rename(tmp, dst)) {
+        reason((const char *)0);
+        r = restore(aside, dst);
+        discard(tmp);
+        return r ? -2 : -1;
+    }
+    x_setattr(aside, 0);
+    if (x_unlink(aside)) {
+        stale = 1;
+        notify("Saved, but the file that was replaced is left as:", aside);
+        return 1;
+    }
+    return 0;
+}
+
+int file_stale(void)
+{
+    return stale;
+}
+
+const char *file_why(void)
+{
+    return why ? why : dos_error();
 }
 
 /* Deletes a file, which may be read-only.  If it cannot be deleted
@@ -766,7 +825,7 @@ void op_rendir(void)
  * be a .COM or .EXE program, a batch file or a DOS command, with
  * arguments.  Before it runs, the file list, the buffer and the cache
  * of directory listings go back to DOS, which leaves the program's
- * code and data, about 52 KB, as all that GR-Tree keeps.  The tree
+ * code and data, about 57 KB, as all that GR-Tree keeps.  The tree
  * stays in memory, so afterwards the display is as it was, with the
  * directory's files read again: the command may have changed any
  * directory, so no listing is kept through it.
