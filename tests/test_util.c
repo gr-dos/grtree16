@@ -1,0 +1,173 @@
+/*
+ * Host unit tests of src/util.c: wildcard matching, formats, and
+ * parsing of what the user types.  Built and run by "make unit".
+ */
+
+#include <stdio.h>
+#include <string.h>
+#include "util.h"
+
+static int pass, fail;
+
+static void ok(int cond, const char *what, int line)
+{
+    if (cond) {
+        pass++;
+    } else {
+        fail++;
+        printf("FAIL: line %d: %s\n", line, what);
+    }
+}
+
+#define OK(cond)       ok((cond), #cond, __LINE__)
+#define STR(got, want) ok(strcmp((got), (want)) == 0, #got " is " want, __LINE__)
+
+static void test_wild(void)
+{
+    OK(wild_match("*.*", "FOO.TXT"));
+    OK(wild_match("*.*", "FOO"));
+    OK(wild_match("*", "FOO.TXT"));
+    OK(wild_match("*.TXT", "FOO.TXT"));
+    OK(!wild_match("*.TXT", "FOO.DAT"));
+    OK(!wild_match("*.TXT", "FOO"));
+    OK(wild_match("*.txt", "FOO.TXT"));
+    OK(wild_match("F*", "FOO.TXT"));
+    OK(wild_match("F*", "F"));
+    OK(!wild_match("F*", "GOO.TXT"));
+    OK(wild_match("F*.T*", "FOO.TXT"));
+    OK(!wild_match("F*.T*", "FOO.DAT"));
+    /* ? is any character, or none at the end of a part */
+    OK(wild_match("FO?.TXT", "FOO.TXT"));
+    OK(wild_match("FO?.TXT", "FO.TXT"));
+    OK(!wild_match("FO?.TXT", "FOOD.TXT"));
+    OK(wild_match("????????.???", "A.B"));
+    /* no wildcards: the name itself */
+    OK(wild_match("FOO.TXT", "FOO.TXT"));
+    OK(!wild_match("FOO.TXT", "FOO.TX"));
+    OK(!wild_match("FOO.TXT", "FOOD.TXT"));
+    /* no dot in the pattern: any extension */
+    OK(wild_match("FOO", "FOO.TXT"));
+    OK(wild_match("FOO", "FOO"));
+    OK(!wild_match("FOO", "FOOD"));
+    /* a dot and nothing: no extension */
+    OK(wild_match("FOO.", "FOO"));
+    OK(!wild_match("FOO.", "FOO.TXT"));
+    /* what follows a * in its part is ignored, as DOS does */
+    OK(wild_match("F*X.TXT", "FOO.TXT"));
+    OK(wild_match("F20*", "F2000.DAT"));
+    OK(!wild_match("F20*", "F2100.DAT"));
+}
+
+static void test_formats(void)
+{
+    char buf[32];
+
+    STR(fmt_num(0, buf), "0");
+    STR(fmt_num(999, buf), "999");
+    STR(fmt_num(1000, buf), "1,000");
+    STR(fmt_num(1234567, buf), "1,234,567");
+    STR(fmt_num(4294967295UL, buf), "4,294,967,295");
+    STR(fmt_hex(0, 8, buf), "00000000");
+    STR(fmt_hex(0x12ABCUL, 8, buf), "00012ABC");
+    STR(fmt_hex(0xFFFFFFFFUL, 8, buf), "FFFFFFFF");
+    STR(fmt_hex(0x7A, 2, buf), "7A");
+    /* 2026-12-02 17:26:10 */
+    STR(fmt_date((46u << 9) | (12u << 5) | 2u, buf), "2026-12-02");
+    STR(fmt_time((17u << 11) | (26u << 5) | 5u, buf), "17:26");
+    STR(fmt_date((1u << 5) | 1u, buf), "1980-01-01");
+    STR(fmt_date((127u << 9) | (12u << 5) | 31u, buf), "2107-12-31");
+    STR(fmt_time(0, buf), "00:00");
+    STR(fmt_attr(0, buf), "....");
+    STR(fmt_attr(AT_RDONLY | AT_ARCH, buf), "R..A");
+    STR(fmt_attr(AT_RDONLY | AT_HIDDEN | AT_SYSTEM | AT_ARCH, buf), "RHSA");
+    STR(fmt_attr(AT_SUBDIR, buf), "....");
+}
+
+static void test_parse_hex(void)
+{
+    unsigned long v = 99;
+
+    OK(parse_hex("0", &v) && v == 0);
+    OK(parse_hex("12345", &v) && v == 0x12345UL);
+    OK(parse_hex("ffffffff", &v) && v == 0xFFFFFFFFUL);
+    OK(parse_hex(" 1aB ", &v) && v == 0x1AB);
+    v = 7;
+    OK(!parse_hex("", &v) && v == 7);
+    OK(!parse_hex("  ", &v));
+    OK(!parse_hex("12g", &v));
+    OK(!parse_hex("1 2", &v));
+    OK(!parse_hex("123456789", &v));
+    OK(!parse_hex("0x10", &v));
+}
+
+static void test_parse_attr(void)
+{
+    unsigned set = 99, clear = 99;
+
+    OK(parse_attr("+R", &set, &clear) && set == AT_RDONLY && clear == 0);
+    OK(parse_attr("-a", &set, &clear) && set == 0 && clear == AT_ARCH);
+    OK(parse_attr("+r +h", &set, &clear) &&
+       set == (AT_RDONLY | AT_HIDDEN) && clear == 0);
+    OK(parse_attr("-a+s", &set, &clear) && set == AT_SYSTEM && clear == AT_ARCH);
+    OK(parse_attr(" +rhs -a ", &set, &clear) &&
+       set == (AT_RDONLY | AT_HIDDEN | AT_SYSTEM) && clear == AT_ARCH);
+    set = clear = 5;
+    OK(!parse_attr("", &set, &clear) && set == 5 && clear == 5);
+    OK(!parse_attr("R", &set, &clear));
+    OK(!parse_attr("+", &set, &clear));
+    OK(!parse_attr("+-R", &set, &clear));
+    OK(!parse_attr("+R -", &set, &clear));
+    OK(!parse_attr("+X", &set, &clear));
+    OK(!parse_attr("+D", &set, &clear));
+    OK(!parse_attr("+R -R", &set, &clear));
+    OK(!parse_attr("bogus", &set, &clear));
+}
+
+static void test_valid_name(void)
+{
+    OK(valid_name("FOO.TXT"));
+    OK(valid_name("A"));
+    OK(valid_name("12345678.123"));
+    OK(!valid_name(""));
+    OK(!valid_name("12345678.1234"));
+    OK(!valid_name("A\\B"));
+    OK(!valid_name("A/B"));
+    OK(!valid_name("C:FOO"));
+    OK(!valid_name("*.TXT"));
+    OK(!valid_name("FO?"));
+    OK(!valid_name("A B"));
+    OK(ch_up('a') == 'A' && ch_up('z') == 'Z' && ch_up('A') == 'A' &&
+       ch_up('1') == '1' && ch_up(0xE0) == 0xE0);
+}
+
+static void test_device_name(void)
+{
+    static const char *const yes[] = {
+        "CON", "con", "PRN", "AUX", "NUL", "CLOCK$", "COM1", "COM4", "COM9",
+        "LPT1", "LPT3", "LPT9", "NUL.TXT", "con.dat", "Aux.", "LPT1.DAT",
+        "NUL:", "CON  ", "COM2 .X"
+    };
+    static const char *const no[] = {
+        "", "CONS", "CO", "NULL", "NUL1", "COM", "COM0", "COM10", "LPT",
+        "LPT0", "LPTA", "CLOCK", "XCON", "FILE.CON", "A.NUL", "CONFIG.SYS",
+        "PRINTER.TXT", "AUXILIARY", "12345678.NUL"
+    };
+    unsigned i;
+
+    for (i = 0; i < sizeof yes / sizeof yes[0]; i++)
+        OK(device_name(yes[i]));
+    for (i = 0; i < sizeof no / sizeof no[0]; i++)
+        OK(!device_name(no[i]));
+}
+
+int main(void)
+{
+    test_wild();
+    test_formats();
+    test_parse_hex();
+    test_parse_attr();
+    test_valid_name();
+    test_device_name();
+    printf("%d passed, %d failed\n", pass, fail);
+    return fail != 0;
+}

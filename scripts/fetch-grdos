@@ -1,0 +1,30 @@
+#!/bin/sh
+#
+# Fetch the pinned GR-DOS release's 1.44 MB boot disk
+# (github.com/gr-dos/gr-dos) as FILE, checking its SHA-256 against the
+# one below. tests/grdos.sh boots a copy of it in QEMU, to test
+# grtree.exe on a real DOS kernel. Reuses FILE if it is that image.
+#
+# Change version and sha256 together, to the values of a published
+# release (its SHA256SUMS asset).
+#
+# usage: scripts/fetch-grdos [FILE]     (default: build/grdos.img)
+#
+# GRDOS_URL, if set, is fetched instead of the release asset (a mirror);
+# it must have the same SHA-256.
+
+set -eu
+
+version=0.06
+sha256=b584530434fedbbdf006ef621b24fc244923fa06966999f4f4786ae35cf1ce79
+
+url=${GRDOS_URL:-https://github.com/gr-dos/gr-dos/releases/download/v$version/gr-dos-$version-1440k.img}
+img=${1:-build/grdos.img}
+
+if ! { [ -f "$img" ] && echo "$sha256  $img" | sha256sum -c --status; }; then
+  mkdir -p "$(dirname "$img")"
+  rm -f "$img"
+  curl -fsSL -o "$img.tmp" "$url"
+  echo "$sha256  $img.tmp" | sha256sum -c --quiet
+  mv "$img.tmp" "$img"
+fi

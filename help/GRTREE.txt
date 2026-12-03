@@ -1,0 +1,78 @@
+Topic: GRTREE
+Summary: GR-Tree, a full-screen file manager
+Origin: grtree16
+Group: command
+Files: GRTREE.EXE
+
+Syntax
+  GRTREE [options] [drive:][path]
+
+  path         The directory to start in; the current directory if
+               left out.
+  -m, --mono   Monochrome display on a colour adapter.
+  --keys=file  Reads the keystrokes from a file, then quits.
+  --help       Shows the usage. --version shows the version.
+
+The display
+  The directory tree is on the left, with the files of the directory
+  at the cursor below it. Enter changes to the file window and back.
+  The right-hand panel shows the disk, the directory and the tagged
+  files. The bottom three lines list the commands. F1 shows every key.
+
+Keys in the tree
+  Arrows, PgUp, PgDn, Home, End   Move.
+  Right or +   Opens the branch.     Left or -   Closes it, or goes up.
+  M  Makes a directory.              D  Removes an empty directory.
+  R  Renames the directory.          F5 Reads the branch again.
+
+Keys in the file window
+  Space, T, U  Tag or untag a file.  W  Tags by wildcard.
+  C  Copies.   M  Moves.   D  Deletes.   R  Renames.
+  A  Changes attributes, for example +R or -A +H.
+  V  Views the file as text.         E  Edits the file in hex.
+  Ctrl with C, M, D or A does the same to every tagged file.
+  Ctrl+T tags every file, Ctrl+U untags them, Ctrl+W untags by
+  wildcard.
+
+Keys in both
+  F  Chooses the files shown, for example *.TXT.
+  S  Sorts by name, extension, size or date.
+  L  Logs another drive.
+  X  Runs a program, a batch file or a DOS command in the directory.
+  Q  Quits.
+
+Examples
+  GRTREE
+    Starts in the current directory.
+  GRTREE A:\
+    Starts on the floppy in A:.
+  GRTREE --MONO C:\DOS
+    Starts in C:\DOS with a monochrome display.
+
+Notes
+  Copy and move take a directory or, for one file, a new name, from
+  the directory shown: BAK, ..\OLD, \TMP or A:\. GRTREE asks before
+  it deletes a file or replaces one, and asks again for a read-only
+  file. A file being replaced is kept until the new one is complete:
+  the copy is made under a temporary name, ~GRTnnn.$$$, and if a step
+  fails the old file is put back, or GRTREE says under which
+  temporary name it is. A file is not copied onto itself, also under
+  another name (SUBST), nor to a device such as NUL or PRN.
+
+  The hex editor overwrites bytes and never changes a file's length.
+  Tab moves between the hex and text columns, G or F5 goes to an
+  offset, F2 saves; Esc asks whether to save or discard. Files of any
+  size can be viewed and edited. Bytes that cannot be read are shown
+  as ?? and cannot be changed; a save that fails is undone.
+
+  The tree is read as branches are opened and holds 500 directories.
+  The file window holds 2,000 files; use F to narrow a larger
+  directory. Tags last until another directory is shown.
+
+  While a command runs, GRTREE keeps about 49 KB of memory. If
+  GRTREE_VIEW or GRTREE_EDIT is set to a program's name, F3 and F4
+  run it on the file at the cursor, for example SET GRTREE_EDIT=TICO.
+
+Exit status
+  0 after quitting; 1 for a bad option, a path that is not a
+  directory, or too little memory; 2 for a bad keystroke file.
