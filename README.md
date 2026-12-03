@@ -36,9 +36,8 @@ The exit code is 0 after a normal quit, 1 for a bad option, operand or
                  right DOS's date and time: 12-03-26  4:39:47 am
     rows 1-21    left: the directory tree above a small file window,
                  or, after Enter, the file window alone;
-                 right: the filespec and sort order, the disk and its
-                 free space, the directory's files and bytes, and the
-                 tagged files and bytes
+                 right: the filespec; the disk and its free bytes;
+                 and the directory's figures (below)
     rows 22-24   the commands for the window you are in, or a prompt
 
 The clock runs while GR-Tree waits for a key, in both windows and under
@@ -69,6 +68,39 @@ A file line is laid out as XTreeGold's:
 
 In the tree, `+` marks a directory that has not been opened and `-` one
 that has.
+
+The right-hand panel has XTreeGold's three sections:
+
+    FILE  *.TXT             the filespec
+    --------------------
+    DISK  C:LABEL           the drive and its label
+     Available
+      Bytes   1,192,960     free on the disk
+    --------------------
+    DIRECTORY Stats         of the directory at the cursor:
+     Total                  all its files,
+      Files          10
+      Bytes     172,674
+     Matching               the ones the filespec shows,
+      Files           6
+      Bytes      48,756
+     Tagged                 and the ones tagged
+      Files           2
+      Bytes      16,583
+     Current File           the file at the cursor, or in the tree
+      hid     .txt          Current Directory and its name,
+      Bytes           1     with the bytes of its files
+
+- The figures are of the directory at the cursor in the tree as well.
+  XTreeGold shows `DISK Statistics` there, of every directory it has
+  read; GR-Tree reads one directory at a time and has no such totals.
+- The free space is in bytes up to 999,999,999, and above that in
+  units of 1024 with a `K`, as is any figure too wide for its column.
+- A `+` after a count of files says the directory has more than the
+  list holds: the figures are then of the files read.
+- The sort order is not in the panel, as it is not in XTreeGold's: the
+  command line shows it, as `Sort:name`, `ext`, `size` or `date`.
+- Moving the cursor in the file window writes only the last two lines.
 
 ## Keys
 
@@ -274,7 +306,7 @@ Without the variables `F3` and `F4` do what `V` and `E` do.
   refused until you close another.
 - The file window holds one directory, up to 2,000 files (fewer if
   memory is short). A directory with more is shown as far as the list
-  goes, with a `+` after the count; narrow it with `F`.
+  goes, with a `+` after the counts; narrow it with `F`.
 - Memory: about 52 KB for the program, plus up to 46 KB for the file
   list, 16 KB for the copy and view buffer and 16 KB for the directory
   cache, taken from DOS at the start. With less than 64 KB free the
@@ -438,6 +470,13 @@ byte-identical `grtree.exe`, which CI checks.
   digits, each line compared with the one XTreeGold 3.01 shows for
   such a file; the same with two of them tagged, and in the small
   file window. On the host: sizes at each width the column allows.
+- **The right-hand panel** (`tests/run.sh`): on the floppy image, the
+  filespec, the drive and label, the free bytes against what mtools
+  says the image has, the lines between the sections, and total,
+  matching and tagged figures with and without a filespec; the file at
+  the cursor as it moves, and the directory in the tree; and the
+  totals after a copy beside, and one onto, a file the filespec does
+  not show.
 - **Little memory** (also `tests/run.sh`): `build/hog.exe`
   (`tests/hog.c`) takes all of DOS's memory but what `grtree.exe`
   needs to load and a given amount more, then runs it. Covered: too

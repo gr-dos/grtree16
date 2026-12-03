@@ -202,6 +202,10 @@ col RO.TXT 1234 '1993-10-27 12:00:00' +r
 col SYS.TXT 1234 '1993-10-27 18:35:36' +s
 col Z.C 7 '1993-10-27 01:02:04'
 
+# for the panel's totals: a file the filespec hides, to be replaced
+mkdir c/Z/ZC/T2
+cp -p c/T/ONE.TXT c/T/THREE.TXT c/T/TWO.DAT c/Z/ZC/T2
+
 # a path longer than the header has room for beside the clock
 mkdir -p c/Z/ZC/P/AAAAAAAA/BBBBBBBB/CCCCCCCC/DDDDDDDD/EEEEEEEE/FFFFFFFF
 
@@ -663,6 +667,19 @@ keys 97 <<'EOS'
 {ENTER}{SNAP C:\S97A.TXT}tt{SNAP C:\S97B.TXT}
 {ENTER}{SNAP C:\S97C.TXT}
 EOS
+# --- the right-hand panel: the filespec, the disk, and the directory's
+# total, matching and tagged files, with the file or directory at the
+# cursor; the totals after copies onto and beside a file not shown
+keys 98 <<'EOS'
+{SNAP C:\S98A.TXT}
+f{BS}{BS}{BS}*.txt{ENTER}{ENTER}tt{DOWN}{SNAP C:\S98B.TXT}
+{DOWN}{SNAP C:\S98C.TXT}
+EOS
+keys 99 <<'EOS'
+f{BS}{BS}{BS}*.txt{ENTER}{ENTER}{SNAP C:\S99A.TXT}
+cNEW.DAT{ENTER}{SNAP C:\S99B.TXT}
+cTWO.DAT{ENTER}y{SNAP C:\S99C.TXT}
+EOS
 keys 96 <<'EOS'
 {SNAP C:\S96A.TXT}
 EOS
@@ -824,6 +841,10 @@ grtreef --keys=K65.TXT C:\X
 call rc 65
 grtree --keys=K97.TXT A:\COL
 call rc 97
+grtree --keys=K98.TXT A:\COL
+call rc 98
+grtree --keys=K99.TXT C:\Z\ZC\T2
+call rc 99
 grtree --keys=K96.TXT C:\Z\ZC\P\AAAAAAAA\BBBBBBBB\CCCCCCCC\DDDDDDDD\EEEEEEEE\FFFFFFFF
 call rc 96
 time 11:59:56
@@ -930,10 +951,11 @@ order() {
 }
 
 # figure NAME HEADING LABEL VALUE: under the heading in the right-hand
-# panel, the line with the label ends in the value
+# panel (Total, Matching, Tagged, Available, Current), the line with
+# the label ends in the value, a blank and the border
 figure() {
     if screen "$1" | grep -F -A2 -e "$2" |
-            grep -q -e " $3  *$4.\$"; then
+            grep -q -e " $3  *$4 .\$"; then
         ok
     else
         not_ok "screen $1: $2 $3 is not $4"
@@ -1011,18 +1033,18 @@ order 11A "$(f ONE.TXT)" "$(f THREE.TXT)" "$(f TWO.DAT)"
 has 11A 'ONE     .TXT       14 '
 has 11A ' 2-03-01  4:05:06 am'
 has 11A 'TWO     .DAT    5,000 '
-figure 11A Directory Files 3
-figure 11A Directory Bytes 5,314
-has 11B 'Extension'
+figure 11A Matching Files 3
+figure 11A Matching Bytes 5,314
+has 11B 'Sort:ext'
 order 11B "$(f TWO.DAT)" "$(f ONE.TXT)" "$(f THREE.TXT)"
-has 11C 'Size'
+has 11C 'Sort:size'
 order 11C "$(f TWO.DAT)" "$(f THREE.TXT)" "$(f ONE.TXT)"
-has 11D 'Date'
+has 11D 'Sort:date'
 order 11D "$(f THREE.TXT)" "$(f ONE.TXT)"
 has 11E '*.TXT'
 order 11E "$(f THREE.TXT)" "$(f ONE.TXT)"
 hasnt 11E "$(f TWO.DAT)"
-figure 11E Directory Files 2
+figure 11E Matching Files 2
 
 # tagging
 rc 12 0
@@ -1041,7 +1063,7 @@ figure 12F Tagged Bytes 5,014
 # copy
 rc 13 0
 order 13A "$(f COPY1.TXT)" "$(f ONE.TXT)" "$(f THREE.TXT)"
-figure 13A Directory Files 4
+figure 13A Matching Files 4
 has 13B 'Replace the existing file?'
 has 13B 'C:\DEST\ONE.TXT'
 has 13D 'Cannot copy THREE.TXT'
@@ -1070,7 +1092,7 @@ check "step 15: move to another drive" sh -c '
     mcopy -n -i fd.img ::MOVED.DAT fd.MOVED.DAT &&
     [ "$(wc -c < fd.MOVED.DAT)" -eq 5000 ] && [ ! -e c/T/TWO.DAT ]'
 hasnt 15B "$(f TWO.DAT)"
-figure 15B Directory Files 2
+figure 15B Matching Files 2
 
 # delete
 rc 16 0
@@ -1080,7 +1102,7 @@ order 16C "$(f KEEP.TXT)" "$(f RO.TXT)" "$(f RO2.TXT)" "$(f RO3.TXT)"
 hasnt 16C "$(f D2.TXT)"
 has 16D 'RO.TXT is read-only. Delete it anyway?'
 has 16E "$(f KEEP.TXT)"
-figure 16E Directory Files 1
+figure 16E Matching Files 1
 check "step 16: only KEEP.TXT is left" sh -c '
     [ "$(mdir -i fd.img -b ::DEL | tr -d "\r")" = "::/DEL/KEEP.TXT" ]'
 
@@ -1181,10 +1203,8 @@ has 23B 'Hex:  A:\HEX\R.DAT'
 
 # more than the lists hold
 rc 24 0
-figure 24A Directory Files 2,000+
-has 24A 'More files than fit'
-figure 24B Directory Files 100
-hasnt 24B 'More files than fit'
+figure 24A Matching Files 2,000+
+figure 24B Matching Files 100
 rc 25 0
 has 25A 'The tree is full'
 has 25B 'D001'
@@ -1275,7 +1295,7 @@ has 40I 'The copy cannot be checked'
 has 40J 'The copy cannot be checked'
 has 40K 'The existing file cannot be set aside'
 has 40L 'Access denied'
-figure 40M Directory Files 2
+figure 40M Matching Files 2
 check "step 40: the existing file survived every failure" cmp -s old.txt c/Z/F1/OLD.TXT
 check "step 40: so did the source" cmp -s new.txt c/Z/F1/SRC.TXT
 no_temp c/Z/F1
@@ -1285,7 +1305,7 @@ has 41A 'This file could not be removed and is left on the disk:'
 has 41A 'C:\Z\F2\~GRT000.$$$'
 has 41B 'Cannot copy SRC.TXT'
 order 41C "$(f OLD.TXT)" "$(f SRC.TXT)" "$(f '~GRT000.$$$')"
-figure 41C Directory Files 3
+figure 41C Matching Files 3
 has 41D 'The existing file could not be put back. It is kept as:'
 has 41D 'C:\Z\F2\~GRT002.$$$'
 has 41E 'Cannot copy SRC.TXT'
@@ -1313,7 +1333,7 @@ has 43A 'The source cannot be read'
 has 43B 'The existing file cannot be set aside'
 has 43C 'Access denied'
 order 43D "$(f OLD.TXT)" "$(f SRC.TXT)"
-figure 43D Directory Files 2
+figure 43D Matching Files 2
 check "step 43: the destination survived the failed rename" cmp -s old.txt c/Z/M1/OLD.TXT
 check "step 43: so did the source" cmp -s new.txt c/Z/M1/SRC.TXT
 no_temp c/Z/M1
@@ -1329,7 +1349,7 @@ check "step 44: the source is where it was" cmp -s new.txt c/Z/M2/SRC.TXT
 
 rc 45 0
 hasnt 45A "$(f SRC.TXT)"
-figure 45A Directory Files 1
+figure 45A Matching Files 1
 check "step 45: the move replaced the file" cmp -s new.txt c/Z/M3/OLD.TXT
 check "step 45: the source is gone" test ! -e c/Z/M3/SRC.TXT
 no_temp c/Z/M3
@@ -1348,7 +1368,7 @@ has 46F 'The copy cannot be checked'
 has 46G 'Access denied'
 has 46H 'The source cannot be deleted'
 has 46I "$(f SRC.TXT)"
-figure 46I Directory Files 2
+figure 46I Matching Files 2
 check "step 46: the source is kept after every failure" cmp -s new.txt c/Z/X1/SRC.TXT
 check "step 46: the file on the other drive survived" fd_same F/OLD.TXT old.txt
 fd_no_temp F
@@ -1446,7 +1466,7 @@ check "step 54: nothing was written or renamed" sh -c '
 # a read-only source, whose copy is renamed into place read-only
 rc 55 0
 hasnt 55A 'Cannot'
-figure 55A Directory Files 2
+figure 55A Matching Files 2
 check "step 55: a read-only file is copied whole" fd_same RO/RO2.TXT old.txt
 attr_is RO/RO2.TXT AR
 fd_no_temp RO
@@ -1465,7 +1485,7 @@ kept() {
 }
 rc 70 0
 hasnt 70A 'Cannot'
-figure 70A Directory Files 4
+figure 70A Matching Files 4
 check "step 70: the file was replaced" cmp -s new.txt c/Z/S1/OLD.TXT
 kept S1
 rc 71 0
@@ -1509,17 +1529,17 @@ unread='This directory cannot be read'
 rc 80 0
 has 80A 'Path: C:\Z\ZC\N\A'
 order 80A "$(f ONE.TXT)" "$(f THREE.TXT)" "$(f TWO.DAT)"
-figure 80A Directory Files 3
-figure 80A Directory Bytes 5,314
+figure 80A Matching Files 3
+figure 80A Matching Bytes 5,314
 figure 80A Tagged Files 0
 has 80B 'Path: C:\Z\ZC\N\B'
 order 80B "$(f B1.TXT)" "$(f B2.DAT)"
-figure 80B Directory Files 2
+figure 80B Matching Files 2
 # another sort order and another filespec, of the listing kept
 order 80C "$(f TWO.DAT)" "$(f ONE.TXT)" "$(f THREE.TXT)"
 order 80D "$(f ONE.TXT)" "$(f THREE.TXT)"
 hasnt 80D "$(f TWO.DAT)"
-figure 80D Directory Files 2
+figure 80D Matching Files 2
 # a branch opened from the listing kept
 has 80E '-A'
 hasnt 80E "$unread"
@@ -1537,16 +1557,16 @@ has 80I 'Cache: 2 directories in 180 of 16,368 bytes.'
 rc 81 0
 # copied and moved to a directory whose listing was kept
 order 81A "$(f B1.TXT)" "$(f B2.DAT)" "$(f HEX.DAT)" "$(f ONE.TXT)"
-figure 81A Directory Files 4
+figure 81A Matching Files 4
 has 81B 'Path: C:\Z\ZC\O\A'
 hasnt 81B "$(f ONE.TXT)"
-figure 81B Directory Files 3
+figure 81B Matching Files 3
 # deleted and renamed, then left and shown again
 has 81C 'Path: C:\Z\ZC\O\B'
 order 81C "$(f HEX.DAT)" "$(f ONE.TXT)" "$(f REN.DAT)"
 hasnt 81C "$(f B1.TXT)"
 hasnt 81C "$(f B2.DAT)"
-figure 81C Directory Files 3
+figure 81C Matching Files 3
 # a saved hex edit takes the directory's listing out
 has 81D 'Cache: 2 directories'
 has 81E 'Cache: 1 directory in'
@@ -1574,7 +1594,7 @@ has 83B "$unread"
 rc 84 0
 has 84A 'Path: C:\Z\ZC\E\E0'
 has 84A "$(f E0001.DAT)"
-figure 84A Directory Files 60
+figure 84A Matching Files 60
 has 84B 'Cache: 0 directories in 0 of 1,008 bytes.'
 # 10 bytes, the name's 12 and 20 entries of 23, twice; E0 took nothing out
 has 84C 'Cache: 2 directories in 964 of 1,008 bytes.'
@@ -1628,11 +1648,10 @@ has 61A 'the copy buffer is 4 KB.'
 has 61A 'Cache: none, as there is no memory to spare.'
 check "step 61: the file list is shorter with little memory ($n files)" sh -c '
     n=$(echo "$1" | tr -d ,); [ -n "$n" ] && [ "$n" -ge 50 ] && [ "$n" -lt 2000 ]' sh "$n"
-figure 61B Directory Files "$n+"
-has 61B 'More files than fit'
+figure 61B Matching Files "$n+"
 figure 61C Tagged Files 1
 check "step 61: a command ran with that memory" grep -q ran c/X61.TXT
-figure 61D Directory Files "$n+"
+figure 61D Matching Files "$n+"
 has 61D 'Path: C:\BIG'
 check "step 61: the same memory was taken again after the command" sh -c '
     [ -n "$1" ] && [ "$1" = "$2" ]' sh "$n" "$(mem_files 61E)"
@@ -1640,7 +1659,7 @@ has 61E 'the copy buffer is 4 KB.'
 rc 62 0
 has 62A 'the file window holds 2,000 files; the copy buffer is 16 KB.'
 has 62A 'Cache: 0 directories in 0 of 16,368 bytes.'
-figure 62B Directory Files 2,000+
+figure 62B Matching Files 2,000+
 rc 63 0
 has 63A 'the copy buffer is 4 KB.'
 check "step 63: a copy through the 4 KB buffer is whole" cmp -s c/V/BIN.DAT c/DEST/LOW.DAT
@@ -1668,7 +1687,7 @@ has 97A ' sys     .txt    1,234 ..s. 10-27-93  6:35:36 pm '
 has 97A ' Z       .C          7 .... 10-27-93  1:02:04 am '
 order 97A "$(f A.TXT)" 'all     .txt' "$(f ARC.TXT)" "$(f BIG.DAT)" 'hid     .txt' \
     "$(f LONGNAME.EXT)" "$(f NOEXT)" "$(f RO.TXT)" 'sys     .txt' "$(f Z.C)"
-figure 97A Directory Files 10
+figure 97A Matching Files 10
 # the tag mark follows the name and leaves the columns where they are
 mark=$(printf '\004')
 has 97B " A       .TXT$mark   1,234 .... 10-27-93  6:35:36 pm "
@@ -1679,6 +1698,57 @@ figure 97B Tagged Bytes 16,583
 # the same lines in the small file window under the tree
 has 97C 'DIR   Delete  Filespec'
 has 97C ' ARC     .TXT   29,704 .a..  2-12-93 10:19:04 am '
+
+# The right-hand panel, in XTreeGold's three sections.  No step after
+# 98 writes to the floppy, so its free space is the image's.
+rc 98 0
+has 98A 'FILE  *.*'
+has 98A 'DISK  A:GRTEST'
+has 98A 'DIRECTORY Stats'
+figure 98A Total Files 10
+figure 98A Total Bytes 172,674
+figure 98A Matching Files 10
+figure 98A Matching Bytes 172,674
+figure 98A Tagged Files 0
+has 98A ' Current Directory'
+has 98A '  COL  '
+figure 98A Current Bytes 172,674
+free=$(mdir -i fd.img :: | sed -n 's/ bytes free.*//p' | tr -d ' ')
+check "step 98: the disk's free bytes ($free)" sh -c '
+    [ -n "$2" ] && tr -d "\r," < "$1" | grep -A2 " Available" |
+        grep -q "  Bytes  *$2 .\$"' sh c/S98A.TXT "$free"
+check "step 98: lines divide the panel's three sections" sh -c '
+    line=$(printf "\\303\\304\\304\\304\\304\\304\\304\\304\\304\\304\\304\\304\\304\\304\\304\\304\\304\\304\\304\\304\\304\\264")
+    [ "$(tr -d "\r" < "$1" | sed -n "4p;8p" | grep -c "$(printf "$line")\$")" = 2 ]' sh c/S98A.TXT
+has 98B 'FILE  *.TXT'
+figure 98B Total Files 10
+figure 98B Total Bytes 172,674
+figure 98B Matching Files 6
+figure 98B Matching Bytes 48,756
+figure 98B Tagged Files 2
+figure 98B Tagged Bytes 16,583
+has 98B ' Current File'
+has 98B '  hid     .txt  '
+figure 98B Current Bytes 1
+# the cursor moves: the file at it follows, the rest stays
+has 98C '  RO      .TXT  '
+figure 98C Current Bytes 1,234
+figure 98C Matching Files 6
+rc 99 0
+figure 99A Total Files 3
+figure 99A Total Bytes 5,314
+figure 99A Matching Files 2
+figure 99A Matching Bytes 314
+# a new file the filespec does not show
+figure 99B Total Files 4
+figure 99B Total Bytes 5,328
+figure 99B Matching Files 2
+# and one put in the place of such a file
+figure 99C Total Files 4
+figure 99C Total Bytes 342
+figure 99C Matching Bytes 314
+check "step 99: the copies were made" sh -c '
+    cmp -s c/T/ONE.TXT c/Z/ZC/T2/NEW.DAT && cmp -s c/T/ONE.TXT c/Z/ZC/T2/TWO.DAT'
 
 # The clock, with DOS's time set before each step: 6 seconds take it
 # past noon, and past midnight into the next day.
