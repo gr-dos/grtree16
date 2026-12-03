@@ -46,9 +46,29 @@ a prompt, and only the characters that change are written. A path too
 long for the 51 columns before it keeps its drive and its end, as in
 `C:\...\DEEP\DIR`. The version is on the `F1` screen.
 
-A file line shows a tag mark, the name, the size, the date and time and
-the attributes (`R`, `H`, `S`, `A`). In the tree, `+` marks a directory
-that has not been opened and `-` one that has.
+A file line is laid out as XTreeGold's:
+
+    XTG_ZIP3.XTP   15,349 .a.. 10-27-93  6:35:36 pm
+    XTLINK  .COM   29,704 .a..  2-12-93 10:19:04 am
+    msdos   .sys   37,394 rash  4-09-91  5:00:00 am
+    README  .       1,234 ....  1-01-00 12:00:00 am
+
+- The name's stem is in 8 columns, then a dot, then the extension in
+  3, so the extensions are under each other; a name without an
+  extension has the dot alone. This is only how the name is shown:
+  commands and prompts use the name as DOS has it.
+- A hidden or system file is shown in lower case.
+- A tagged file has a diamond after its name.
+- The size ends in one column, with thousands separators up to
+  9,999,999 bytes; a larger one is shown without them, and from
+  1,000,000,000 bytes in units of 1024 with a `K`.
+- The attributes are read-only, archive, system and hidden, in that
+  order: a letter for one that is set, a dot for one that is not.
+- The date is month-day-year, the time has seconds and `am` or `pm`,
+  and neither the month nor the hour has a zero before it.
+
+In the tree, `+` marks a directory that has not been opened and `-` one
+that has.
 
 ## Keys
 
@@ -411,6 +431,13 @@ byte-identical `grtree.exe`, which CI checks.
   window, with the next day's date after midnight; the help screen
   without it; and a 63-character path, which stops a column short of
   the clock.
+- **The file list's columns** (unit tests and `tests/run.sh`): on the
+  floppy image, where attributes are real, a directory of ten files
+  with short and full stems, short, full and no extensions, each
+  attribute alone and all four, and dates and times with one and two
+  digits, each line compared with the one XTreeGold 3.01 shows for
+  such a file; the same with two of them tagged, and in the small
+  file window. On the host: sizes at each width the column allows.
 - **Little memory** (also `tests/run.sh`): `build/hog.exe`
   (`tests/hog.c`) takes all of DOS's memory but what `grtree.exe`
   needs to load and a given amount more, then runs it. Covered: too
