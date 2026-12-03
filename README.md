@@ -140,6 +140,25 @@ Letters work in either case. `F1` shows this list in the program.
 | Ctrl+`T`, Ctrl+`U` | tag, untag every file shown |
 | Ctrl+`W` | untag the files matching a wildcard |
 
+The three rows at the bottom show the commands, as XTreeGold's do:
+
+- With no modifier key held, the ordinary commands of the tree or the
+  file window, and the sort order beside `Sort`.
+- While Ctrl is held, the Ctrl commands instead (`CTRL FILE`). The
+  tree has none, and its row says so (`CTRL DIR`).
+- While Alt is held, `ALT FILE` or `ALT DIR` and that there are no Alt
+  commands: GR-Tree has none, and the rows do not show any that would
+  do nothing.
+- While both are held, the program's name and version, which is what
+  XTreeGold shows.
+
+The rows change when the key goes down and change back when it comes
+up, without another key being pressed. GR-Tree reads the BIOS's shift
+flags (0040:0017) each time it looks for a key and when the timer
+ticks, at most a tick (55 ms) later, and draws the three rows again
+only when the flags have changed. The rows are left alone while a
+prompt has them and in the viewers and editors.
+
 ### In both
 
 | Key | Does |
@@ -416,6 +435,10 @@ program; it also serves for unattended use.
   file, 25 lines.
 - `{WAIT n}` is not a key: it waits n seconds, up to 3600, as the
   keyboard is waited for, so the clock goes on.
+- `{MOD CTRL}`, `{MOD ALT}`, `{MOD BOTH}` and `{MOD NONE}` are not
+  keys: they say which modifier keys are held from then on, for the
+  command rows. They do not change the keys that follow: Ctrl+C is
+  still `{^C}`.
 - `{FAULT name nth count}` is only in the test build (see Tests).
 
 For example, to delete every `.BAK` file in `C:\WORK`:
@@ -570,6 +593,13 @@ byte-identical `grtree.exe`, which CI checks.
   back, with the old file whole under the name shown and the text
   saved afterwards; and Enter with room for two bytes, one and none
   in a file that fills the editor's memory.
+- **The command rows** (`tests/run.sh`): in the tree and in the file
+  window, the rows with no modifier, with Ctrl, with Alt and with both
+  held, and after each is let go; a key pressed with Ctrl held; a
+  prompt and the viewer opened with a modifier held, whose rows are
+  not drawn over, and the rows after each has gone. The script's
+  `{MOD name}` stands for the keys, so the BIOS's own flags are read
+  only on a real keyboard: `docs/HARDWARE.md` step 19a.
 - **Little memory** (also `tests/run.sh`): `build/hog.exe`
   (`tests/hog.c`) takes all of DOS's memory but what `grtree.exe`
   needs to load and a given amount more, then runs it. Covered: too

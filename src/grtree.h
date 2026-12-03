@@ -83,6 +83,10 @@ int key_script(const char *path);
  * every tick of the timer, and before the wait if there is one. */
 int key_get(void);
 extern void (*key_idle)(void);
+/* The modifier keys held down now, whether or not with another key. */
+#define MOD_CTRL 1
+#define MOD_ALT  2
+unsigned key_mods(void);
 /* The BIOS's count of timer ticks, 18.2 a second: its low word. */
 unsigned key_ticks(void);
 /* Whether a key is waiting; never so while a script is read. */

@@ -424,32 +424,75 @@ static void draw_stats(void)
     draw_current();
 }
 
-/* The commands; S shows the sort order it has set. */
+/* ------------------------------------------------------------------
+ * The command rows, as XTreeGold has them: the commands of the window,
+ * and while Ctrl or Alt is held those that take that key instead.  The
+ * rows change when the key goes down and change back when it comes up,
+ * with no other key pressed (menu_idle).  With both held XTreeGold
+ * shows its name and version, and so does GR-Tree.
+ *
+ * GR-Tree has Ctrl commands in the file window only, and no Alt
+ * commands; the rows say so rather than show commands that would do
+ * nothing.  S shows the sort order it has set.
+ */
+
+static unsigned menu_mods;          /* what the rows on the screen are for */
+
 static void draw_menu(void)
 {
     char line[100];
 
-    if (mode) {
-        scr_menu(22, " FILE  ~A~ttrib  ~C~opy  ~D~elete  ~E~dit  ~F~ilespec"
+    menu_mods = key_mods();
+    scr_menu(23, "");
+    scr_menu(24, "");
+    if (menu_mods == (MOD_CTRL | MOD_ALT)) {
+        scr_menu(22, "");
+        scr_put(23, 34, A_KEY, "GR-Tree " VERSION, 0);
+    } else if (menu_mods == MOD_ALT) {
+        scr_menu(22, mode ? " ALT FILE  no Alt commands" : " ALT DIR   no Alt commands");
+    } else if (menu_mods == MOD_CTRL && !mode) {
+        scr_menu(22, " CTRL DIR  no Ctrl commands in the tree");
+    } else if (menu_mods == MOD_CTRL) {
+        scr_menu(22, " CTRL FILE ~A~ttrib  ~C~opy  ~D~elete  ~M~ove  ~T~ag  ~U~ntag"
+                     "  ~W~ildcard untag");
+        scr_menu(23, " COMMANDS  Attrib, Copy, Delete, Move: every tagged file"
+                     "   Tag, Untag: all");
+    } else if (mode) {
+        scr_menu(22, " FILE      ~A~ttrib  ~C~opy  ~D~elete  ~E~dit  ~F~ilespec"
                      "  ~L~og drive  ~M~ove  ~R~ename");
-        strcpy(line, "       ~S~ort:");
+        strcpy(line, " COMMANDS  ~S~ort:");
         strcat(line, sort_names[sortmode]);
         strcat(line, "  ~T~ag  ~U~ntag  ~V~iew  ~W~ildcard tag"
                      "  e~X~ecute  ~Q~uit");
         scr_menu(23, line);
-        scr_menu(24, " ~CTRL~  ~A~ttrib  ~C~opy  ~D~elete  ~M~ove  ~T~ag"
-                     "  ~U~ntag  ~W~ild untag    ~F1~ help  ~ENTER~ tree");
+        scr_menu(24, " ~ENTER~ tree   ~SPACE~ tag   ~F3~ view  ~F4~ edit"
+                     "  ~F5~ read again   ~F1~ help");
     } else {
-        strcpy(line, " DIR   ~D~elete  ~F~ilespec  ~L~og drive  ~M~ake"
+        strcpy(line, " DIR       ~D~elete  ~F~ilespec  ~L~og drive  ~M~ake"
                      "  ~R~ename  ~S~ort:");
         strcat(line, sort_names[sortmode]);
         strcat(line, "  e~X~ecute  ~Q~uit");
         scr_menu(22, line);
-        scr_menu(23, "       ~+~ open branch   ~-~ close branch"
+        scr_menu(23, " COMMANDS  ~+~ open branch   ~-~ close branch"
                      "   ~F5~ read again");
-        scr_menu(24, "       ~\x18 \x19~ move   ~ENTER~ file window"
-                     "   ~F1~ help");
+        scr_menu(24, " ~ENTER~ file window   ~\x18 \x19~ move   ~F1~ help");
     }
+}
+
+/* Draws the command rows again when a modifier key has gone down or
+ * come up.  Only while they are on the screen: not under a prompt,
+ * which has their rows and marks them to be drawn afterwards, nor in
+ * the viewers.  Looking costs one byte read. */
+static void menu_idle(void)
+{
+    if (clock_on && !(dirty & D_MENU) && key_mods() != menu_mods)
+        draw_menu();
+}
+
+static void on_idle(void)
+{
+    clock_idle();
+    menu_idle();
 }
 
 static void redraw(void)
@@ -1000,7 +1043,7 @@ int main(int argc, char **argv)
 
     scr_init(mono);
     screen_on = 1;
-    key_idle = clock_idle;
+    key_idle = on_idle;
     tree_log(start[0] - 'A');
     tree_goto(start);
     dos_label(drive, label);
@@ -1014,7 +1057,7 @@ int main(int argc, char **argv)
             need_files();
         redraw();
         /* also when keys come faster than they are waited for */
-        clock_idle();
+        on_idle();
         k = key_get();
         if (k < 0x100)
             k = ch_up(k);

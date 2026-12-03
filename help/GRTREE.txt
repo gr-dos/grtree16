@@ -37,6 +37,10 @@ Keys in the file window
   Ctrl+T tags every file, Ctrl+U untags them, Ctrl+W untags by
   wildcard.
 
+  The bottom rows show the commands. Hold Ctrl and they show the
+  Ctrl commands instead, until it is let go. There are no Alt
+  commands, which the rows say while Alt is held.
+
 Keys in both
   F  Chooses the files shown, for example *.TXT.
   S  Sorts by name, extension, size or date.
