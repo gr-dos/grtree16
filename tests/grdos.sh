@@ -159,10 +159,13 @@ check "the file is whole after being copied and moved onto itself" \
 
 # another file through the other name: copied, and shown in the list
 # of the directory it is in under both names
-has 1D 'NEW.TXT'
+has 1D 'NEW     .TXT'
 has 1D 'Path: B:\T'
 # a move between two names of one disk is a copy, checked, then a delete
-hasnt 1E 'THREE.TXT'
+# THREE.TXT is hidden, which the list shows in lower case
+has 1D 'three   .txt'
+hasnt 1E 'three   .txt'
+hasnt 1E 'THREE   .TXT'
 check "moved through the substituted drive, whole" b_same T/SUB/THREE.TXT three.txt
 check "with its attributes" sh -c '
     mattrib -i b.img ::T/SUB/THREE.TXT | sed "s/B:.*//;s/::.*//" | tr -d " \n" | grep -qx H'
