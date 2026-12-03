@@ -195,13 +195,16 @@ static void discard(const char *path)
     }
 }
 
-/* Renames the file that was set aside back to its name. */
-static void restore(const char *aside, const char *dst)
+/* Renames the file that was set aside back to its name.  -1, having
+ * said so, if it could not be. */
+static int restore(const char *aside, const char *dst)
 {
     if (aside[0] && x_rename(aside, dst)) {
         stale = 1;
         notify("The existing file could not be put back. It is kept as:", aside);
+        return -1;
     }
+    return 0;
 }
 
 /* Copies src to a new temporary file in dst's directory, whose name
@@ -301,19 +304,30 @@ void file_discard(const char *tmp)
     discard(tmp);
 }
 
-int file_replace(const char *tmp, const char *dst)
+int file_replace(const char *tmp, const char *dst, char *aside)
 {
-    char aside[PATHMAX + 16];
+    int r;
 
+    aside[0] = 0;
+    /* no file has the name, after an earlier failure to put one back:
+     * there is nothing to set aside */
+    if (dos_lookup(dst) == 0) {
+        if (x_rename(tmp, dst)) {
+            reason((const char *)0);
+            discard(tmp);
+            return -1;
+        }
+        return 0;
+    }
     if (set_aside(dst, aside)) {
         discard(tmp);
         return -1;
     }
     if (x_rename(tmp, dst)) {
         reason((const char *)0);
-        restore(aside, dst);
+        r = restore(aside, dst);
         discard(tmp);
-        return -1;
+        return r ? -2 : -1;
     }
     x_setattr(aside, 0);
     if (x_unlink(aside)) {

@@ -43,6 +43,9 @@ static unsigned line, topline;      /* of the cursor, of the first row */
 static unsigned left;       /* the first column shown */
 static unsigned want;       /* the column Up and Down make for */
 static int changed;
+static unsigned eattr;      /* the file's attributes */
+static int orphan;          /* a save failed and could not put the file
+                               back: no file has its name now */
 static const char *epath;
 
 /* The text's length, and the byte at an offset in it. */
@@ -156,13 +159,20 @@ static void go_down(void)
  * changing
  */
 
+/* Whether the gap has room for n more bytes; says so if not. */
+static int room(unsigned n)
+{
+    if (ge - gs >= n)
+        return 1;
+    notify("There is no more room in memory for this file",
+           "Save it; a larger file needs an editor of its own");
+    return 0;
+}
+
 static int insert(int c)
 {
-    if (gs == ge) {
-        notify("There is no more room in memory for this file",
-               "Save it; a larger file needs an editor of its own");
+    if (!room(1))
         return 0;
-    }
     buf[gs++] = (char)c;
     changed = 1;
     return 1;
@@ -286,17 +296,26 @@ static void show_all(void)
  * the file
  */
 
-/* Writes the text to a new file and puts it in the file's place.  1
- * saved; 0 not, and the file is as it was; 2 saved, and -2 not saved,
- * with a file left in the directory that the file list does not have. */
+/* Writes the text to a new file and puts it in the file's place,
+ * once the new file, closed, is found to be the text's length: what
+ * the directory says of it, not what the writes said (as copy_data in
+ * ops.c checks a copy).  The text stays not saved unless every step
+ * succeeds.
+ *    1  saved
+ *    2  saved, with the old file left under a temporary name
+ *    0  not saved; the file is as it was
+ *   -2  not saved, and the directory is not as the file list has it:
+ *       a temporary file is left, or the file as it was could not be
+ *       put back under its name (orphan) and is kept under another */
 static int save(void)
 {
-    char tmp[PATHMAX + 16];
+    char tmp[PATHMAX + 16], aside[PATHMAX + 16];
     const char *msg = 0;
-    unsigned a = 0;
+    long size;
     int h, r;
 
-    if (x_getattr(epath, &a) || file_scratch(epath, tmp, &h)) {
+    /* the attributes are the file's, while there is one */
+    if ((!orphan && x_getattr(epath, &eattr)) || file_scratch(epath, tmp, &h)) {
         msg = file_why();
     } else {
         if ((gs && x_write(h, buf, gs)) ||
@@ -304,21 +323,45 @@ static int save(void)
             msg = file_why();
             _dos_close(h);
         } else if (x_close(h) ||
-                   x_setattr(tmp, (a & (_A_HIDDEN | _A_SYSTEM)) | _A_ARCH)) {
+                   x_setattr(tmp, (eattr & (_A_HIDDEN | _A_SYSTEM)) | _A_ARCH)) {
             msg = file_why();
+        } else if (x_open(tmp, 0, &h)) {
+            msg = crit_error ? dos_error() : "The saved file cannot be checked";
+        } else {
+            size = dos_size(h);
+            if (size < 0)
+                msg = crit_error ? dos_error() : "The saved file cannot be checked";
+            else if ((unsigned long)size != length())
+                msg = "The file written is not the length of the text";
+            _dos_close(h);
         }
         if (msg)
             file_discard(tmp);
     }
     if (!msg) {
-        r = file_replace(tmp, epath);
+        r = file_replace(tmp, epath, aside);
         if (r >= 0) {
             changed = 0;
+            orphan = 0;
             return r ? 2 : 1;
+        }
+        if (r == -2) {
+            /* the reason has been shown with the name; this says where
+             * that leaves the file and the text */
+            orphan = 1;
+            notify("Not saved. The file as it was is kept under this name:",
+                   aside);
+            return -2;
         }
         msg = file_why();
     }
-    notify("Cannot save the file; it is as it was", msg);
+    if (orphan)
+        notify("Cannot save the file; the changes are still here", msg);
+    else if (file_stale())
+        notify("Cannot save the file; it is as it was, with a file left behind",
+               msg);
+    else
+        notify("Cannot save the file; it is as it was", msg);
     return file_stale() ? -2 : 0;
 }
 
@@ -408,6 +451,7 @@ int edit_file(const char *path)
     epath = path;
     top = line = topline = left = want = 0;
     changed = 0;
+    orphan = 0;
     scr_clear();
     for (;;) {
         if (scroll() || full)
@@ -458,9 +502,9 @@ int edit_file(const char *path)
                 ;
             break;
         case K_ENTER:
-            if (gs + 2 > ge) {
-                insert('\r');       /* says there is no room */
-            } else {
+            /* both bytes or neither: with room for one, nothing
+             * changes */
+            if (room(2)) {
                 insert('\r');
                 insert('\n');
                 line++;
@@ -490,7 +534,8 @@ int edit_file(const char *path)
         case K_ESC:
             full = 1;
             if (changed) {
-                k = ask("Save the changes to the file?", epath,
+                k = ask(orphan ? "No file has this name now. Save the text under it?"
+                               : "Save the changes to the file?", epath,
                         " ~Y~es   ~N~o, discard them   ~ESC~ go on editing", "YN");
                 if (!k)
                     break;

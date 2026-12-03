@@ -326,9 +326,18 @@ file, with the line and column at the top.
 - A save writes the text to a new file in the same directory,
   `~GRTnnn.$$$`, and only when that is whole sets the old file aside,
   renames the new one into its place and deletes the old one, as a
-  copy onto an existing file does. If a step fails the file is as it
-  was and the changes are still there to save again. Saving therefore
-  needs room on the disk for both. The saved file keeps its hidden and
+  copy onto an existing file does. The new file counts as whole only
+  when, closed and opened again, it has the length of the text, as a
+  copy is checked. If a step fails the file is as it was and the
+  changes are still there to save again. Saving therefore needs room
+  on the disk for both.
+- If the new file cannot be renamed into place and the old one cannot
+  be renamed back either, the old file is whole under its `~GRTnnn.$$$`
+  name, which the editor shows, and no file has the file's name. The
+  editor says that, not that the file is as it was; the changes stay
+  in the editor, and a later save writes them under the file's name.
+- Enter needs room for both bytes of the line end; with less, nothing
+  is inserted. The saved file keeps its hidden and
   system attributes and has the archive attribute set.
 - A read-only file is not opened.
 - `F4` opens the same editors when `GRTREE_EDIT` is not set.
@@ -555,7 +564,12 @@ byte-identical `grtree.exe`, which CI checks.
   read-only one, not opened; and, in the test build, a save failing
   when the new file is created, when it is written and when it is
   renamed into place, with the file as it was each time and no
-  temporary file left.
+  temporary file left; a save whose new file cannot be closed, opened
+  again or measured, or is a byte short of the text; a temporary file
+  that cannot be removed; a failed rename followed by a failed rename
+  back, with the old file whole under the name shown and the text
+  saved afterwards; and Enter with room for two bytes, one and none
+  in a file that fills the editor's memory.
 - **Little memory** (also `tests/run.sh`): `build/hog.exe`
   (`tests/hog.c`) takes all of DOS's memory but what `grtree.exe`
   needs to load and a given amount more, then runs it. Covered: too

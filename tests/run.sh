@@ -236,6 +236,15 @@ awk 'BEGIN { for (i = 0; i < 1400; i++)
 cp vb.orig c/Z/ZC/ED/BIN.DAT
 printf 'safe\r\n' > c/Z/ZC/EF/F.TXT
 cp c/Z/ZC/EF/F.TXT ef.orig
+# text that leaves the editor's block exactly its 1,024 bytes to type
+# into, when DOS has a whole segment to give: 65,520 - 1,024 bytes
+mkdir c/Z/ZC/EG
+awk 'BEGIN { for (i = 0; i < 1612; i++) printf "%s\r\n", "this line and its end is 40 bytes long"
+             printf "sixteen bytes.\r\n" }' > c/Z/ZC/EG/FULL.TXT
+[ "$(wc -c < c/Z/ZC/EG/FULL.TXT)" = 64496 ] || { echo "FULL.TXT is the wrong size"; exit 1; }
+mkdir c/Z/ZC/EH c/Z/ZC/EI
+cp c/Z/ZC/EF/F.TXT c/Z/ZC/EH/F.TXT
+cp c/Z/ZC/EF/F.TXT c/Z/ZC/EI/F.TXT
 mmd -i fd.img ::ED
 printf 'hidden\r\n' > ed.tmp
 mcopy -i fd.img ed.tmp ::ED/HID.TXT
@@ -759,6 +768,49 @@ keys 103 <<'EOS'
 {FAULT rename 2}{F2}{SNAP C:\S103C.TXT}{ESC}
 {SNAP C:\S103D.TXT}{ESC}n{SNAP C:\S103E.TXT}
 EOS
+# --- Enter with room for two bytes, none and one: both bytes go in or
+# neither does.  1,022 characters leave two bytes.
+keys 105 <<'EOS'
+{ENTER}e
+xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx
+xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx
+xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx
+xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx
+xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx
+xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx
+xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx
+xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx
+xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx
+xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx
+xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx
+xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx
+xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx
+xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx
+{SNAP C:\S105A.TXT}{ENTER}{SNAP C:\S105B.TXT}{F2}
+{ENTER}{SNAP C:\S105C.TXT}{ESC}{SNAP C:\S105D.TXT}
+{BS}x{F2}{SNAP C:\S105E.TXT}
+{ENTER}{SNAP C:\S105F.TXT}{ESC}{SNAP C:\S105G.TXT}
+x{SNAP C:\S105H.TXT}{ESC}{SNAP C:\S105I.TXT}{ESC}{SNAP C:\S105J.TXT}
+EOS
+# --- a save whose new file cannot be closed, opened or measured, or
+# is not the length of the text, leaves the file as it was
+keys 106 <<'EOS'
+{ENTER}ex{FAULT close 1}{F2}{SNAP C:\S106A.TXT}{ESC}
+{FAULT open 1}{F2}{SNAP C:\S106B.TXT}{ESC}
+{FAULT seek 1}{F2}{SNAP C:\S106C.TXT}{ESC}
+{FAULT lost 1}{F2}{SNAP C:\S106D.TXT}{ESC}
+{FAULT unlink 1}{FAULT write 1}{F2}{SNAP C:\S106E.TXT}{ESC}{SNAP C:\S106F.TXT}{ESC}
+{SNAP C:\S106G.TXT}{ESC}n{SNAP C:\S106H.TXT}
+EOS
+# --- the new file cannot be renamed into place and the old one cannot
+# be put back: it is kept, whole, under the name shown; the text can
+# still be saved
+keys 107 <<'EOS'
+{ENTER}ex{FAULT rename 2 2}{F2}{SNAP C:\S107A.TXT}{ESC}{SNAP C:\S107B.TXT}{ESC}
+{SNAP C:\S107C.TXT}{ESC}{SNAP C:\S107D.TXT}{ESC}
+{FAULT write 1}{F2}{SNAP C:\S107E.TXT}{ESC}
+{SNAP C:\S107F.TXT}{F2}{SNAP C:\S107G.TXT}{ESC}{SNAP C:\S107H.TXT}
+EOS
 keys 96 <<'EOS'
 {SNAP C:\S96A.TXT}
 EOS
@@ -932,6 +984,12 @@ grtree --keys=K102.TXT A:\ED
 call rc 102
 grtreef --keys=K103.TXT C:\Z\ZC\EF
 call rc 103
+grtree --keys=K105.TXT C:\Z\ZC\EG
+call rc 105
+grtreef --keys=K106.TXT C:\Z\ZC\EI
+call rc 106
+grtreef --keys=K107.TXT C:\Z\ZC\EH
+call rc 107
 grtree --keys=K96.TXT C:\Z\ZC\P\AAAAAAAA\BBBBBBBB\CCCCCCCC\DDDDDDDD\EEEEEEEE\FFFFFFFF
 call rc 96
 time 11:59:56
@@ -1925,6 +1983,67 @@ has 103E 'FILE  Attrib'
 check "step 103: the file is as it was after each failed save" cmp -s c/Z/ZC/EF/F.TXT ef.orig
 check "step 103: no temporary file is left" sh -c '! ls c/Z/ZC/EF | grep -q "~GRT"'
 
+# Enter when the editor's memory is nearly full
+rc 105 0
+has 105A 'Line 1  Col 1,023  not saved'
+# two bytes: the line is broken
+has 105B 'Line 2  Col 1  not saved'
+# none: nothing changes, and the text stays saved
+has 105C 'There is no more room in memory for this file'
+has 105D 'Line 2  Col 1'
+hasnt 105D 'not saved'
+# one: the same
+has 105E 'Line 1  Col 1,024'
+hasnt 105E 'not saved'
+has 105F 'There is no more room in memory for this file'
+has 105G 'Line 1  Col 1,024'
+hasnt 105G 'not saved'
+# and a character takes the last byte, and the next has none
+has 105H 'Line 1  Col 1,025  not saved'
+has 105I 'Save the changes to the file?'
+has 105J 'Line 1  Col 1,025  not saved'
+check "step 105: no carriage return was left by a refused Enter" sh -c '
+    { awk "BEGIN { for (i = 0; i < 1023; i++) printf \"x\" }"
+      awk "BEGIN { for (i = 0; i < 1612; i++) printf \"%s\r\n\", \"this line and its end is 40 bytes long\"
+                   printf \"sixteen bytes.\r\n\" }"; } | cmp -s - c/Z/ZC/EG/FULL.TXT'
+
+# A save that cannot be checked is not put in the file's place
+rc 106 0
+for x in A B C D; do
+    has 106$x 'Cannot save the file; it is as it was'
+done
+has 106B 'The saved file cannot be checked'
+has 106C 'The saved file cannot be checked'
+has 106D 'The file written is not the length of the text'
+# a temporary file that cannot be removed is named, and the message
+# after it says one is left
+has 106E 'This file could not be removed and is left on the disk:'
+has 106E '~GRT000.$$$'
+has 106F 'Cannot save the file; it is as it was, with a file left behind'
+has 106G 'not saved'
+has 106H "$(f '~GRT000.$$$')"
+check "step 106: the file is as it was after each failed save" cmp -s c/Z/ZC/EI/F.TXT ef.orig
+
+# The old file could not be put back under its name
+rc 107 0
+has 107A 'The existing file could not be put back. It is kept as:'
+has 107A 'C:\Z\ZC\EH\~GRT001.$$$'
+has 107B 'Not saved. The file as it was is kept under this name:'
+has 107B 'C:\Z\ZC\EH\~GRT001.$$$'
+hasnt 107B 'it is as it was'
+has 107C 'not saved'
+has 107D 'No file has this name now. Save the text under it?'
+has 107E 'Cannot save the file; the changes are still here'
+hasnt 107E 'it is as it was'
+has 107F 'not saved'
+# and the text can be saved under the file's name afterwards
+hasnt 107G 'not saved'
+has 107H "$(f F.TXT)"
+has 107H "$(f '~GRT001.$$$')"
+check "step 107: the file as it was is whole under the name shown" \
+    cmp -s 'c/Z/ZC/EH/~GRT001.$$$' ef.orig
+check "step 107: and the text is saved under the file's name" sh -c '
+    printf "xsafe\r\n" | cmp -s - c/Z/ZC/EH/F.TXT && [ "$(ls c/Z/ZC/EH | wc -l)" = 2 ]'
 # The clock, with DOS's time set before each step: 6 seconds take it
 # past noon, and past midnight into the next day.
 rc 94 0
