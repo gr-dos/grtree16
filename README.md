@@ -160,7 +160,7 @@ Letters work in either case. `F1` shows this list in the program.
 | `C`, `M` | copy, move the file to a directory or a new name |
 | `D` | delete the file |
 | `R` | rename the file |
-| `A` | change attributes: `+R`, `-A +H`, ... |
+| `A` | change attributes: `+R`, `-A +H`, ...: a sign, then any of `R` `A` `S` `H` (read-only, archive, system, hidden, as the list shows them), typed in any order |
 | `V` | view the file: text as text, any other file in hex |
 | `E` | edit the file: text in the text editor, any other file in hex |
 | `F3`, `F4` | view, edit with an external program if one is set (below) |

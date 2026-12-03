@@ -31,7 +31,8 @@ Keys in the tree
 Keys in the file window
   Space, T, U  Tag or untag a file.  W  Tags by wildcard.
   C  Copies.   M  Moves.   D  Deletes.   R  Renames.
-  A  Changes attributes, for example +R or -A +H.
+  A  Changes attributes, for example +R or -A +H: a sign, then
+     any of R A S H (read-only, archive, system, hidden).
   V  Views the file.                 E  Edits the file.
   Ctrl with C, M, D or A does the same to every tagged file.
   Ctrl+T tags every file, Ctrl+U untags them, Ctrl+W untags by

@@ -672,7 +672,7 @@ void op_attrib(int tagged)
         strcat(prompt, fmt_attr(flist[fcur].attr, cur));
         strcat(prompt, "]");
     }
-    strcat(prompt, " (+ or -, then R H S A):");
+    strcat(prompt, " (+ or -, then R A S H):");
     spec[0] = 0;
     if (!input(prompt, spec, 20) || !spec[0])
         return;
