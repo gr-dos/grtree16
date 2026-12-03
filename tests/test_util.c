@@ -72,15 +72,57 @@ static void test_formats(void)
     STR(fmt_hex(0xFFFFFFFFUL, 8, buf), "FFFFFFFF");
     STR(fmt_hex(0x7A, 2, buf), "7A");
     /* 2026-12-02 17:26:10 */
-    STR(fmt_date((46u << 9) | (12u << 5) | 2u, buf), "2026-12-02");
-    STR(fmt_time((17u << 11) | (26u << 5) | 5u, buf), "17:26");
-    STR(fmt_date((1u << 5) | 1u, buf), "1980-01-01");
-    STR(fmt_date((127u << 9) | (12u << 5) | 31u, buf), "2107-12-31");
-    STR(fmt_time(0, buf), "00:00");
+    /* the file list's date and time, as XTreeGold has them */
+    STR(fmt_date((46u << 9) | (12u << 5) | 2u, buf), "12-02-26");
+    STR(fmt_date((13u << 9) | (2u << 5) | 12u, buf), " 2-12-93");
+    STR(fmt_date((13u << 9) | (7u << 5) | 4u, buf), " 7-04-93");
+    STR(fmt_date((1u << 5) | 1u, buf), " 1-01-80");
+    STR(fmt_date((19u << 9) | (12u << 5) | 31u, buf), "12-31-99");
+    STR(fmt_date((20u << 9) | (1u << 5) | 1u, buf), " 1-01-00");
+    STR(fmt_date((127u << 9) | (12u << 5) | 31u, buf), "12-31-07");
+    STR(fmt_time((17u << 11) | (26u << 5) | 5u, buf), " 5:26:10 pm");
+    STR(fmt_time((10u << 11) | (19u << 5) | 2u, buf), "10:19:04 am");
+    STR(fmt_time((18u << 11) | (35u << 5) | 18u, buf), " 6:35:36 pm");
+    STR(fmt_time(0, buf), "12:00:00 am");
+    STR(fmt_time((12u << 11), buf), "12:00:00 pm");
+    STR(fmt_time((23u << 11) | (59u << 5) | 29u, buf), "11:59:58 pm");
+    /* attributes: r, a, s, h, each alone and together */
     STR(fmt_attr(0, buf), "....");
-    STR(fmt_attr(AT_RDONLY | AT_ARCH, buf), "R..A");
-    STR(fmt_attr(AT_RDONLY | AT_HIDDEN | AT_SYSTEM | AT_ARCH, buf), "RHSA");
+    STR(fmt_attr(AT_RDONLY, buf), "r...");
+    STR(fmt_attr(AT_ARCH, buf), ".a..");
+    STR(fmt_attr(AT_SYSTEM, buf), "..s.");
+    STR(fmt_attr(AT_HIDDEN, buf), "...h");
+    STR(fmt_attr(AT_RDONLY | AT_ARCH, buf), "ra..");
+    STR(fmt_attr(AT_SYSTEM | AT_HIDDEN, buf), "..sh");
+    STR(fmt_attr(AT_RDONLY | AT_HIDDEN | AT_SYSTEM | AT_ARCH, buf), "rash");
     STR(fmt_attr(AT_SUBDIR, buf), "....");
+    /* names in columns */
+    STR(fmt_name("XTG_ZIP3.XTP", AT_ARCH, buf), "XTG_ZIP3.XTP");
+    STR(fmt_name("XTLINK.COM", 0, buf), "XTLINK  .COM");
+    STR(fmt_name("Z.CFG", 0, buf), "Z       .CFG");
+    STR(fmt_name("Z.C", 0, buf), "Z       .C  ");
+    STR(fmt_name("LONGNAME.EX", 0, buf), "LONGNAME.EX ");
+    STR(fmt_name("NOEXT", 0, buf), "NOEXT   .   ");
+    STR(fmt_name("LONGNAME", 0, buf), "LONGNAME.   ");
+    STR(fmt_name("A.", 0, buf), "A       .   ");
+    STR(fmt_name("~GRT000.$$$", 0, buf), "~GRT000 .$$$");
+    STR(fmt_name("HID.TXT", AT_HIDDEN, buf), "hid     .txt");
+    STR(fmt_name("SYS.TXT", AT_SYSTEM | AT_ARCH, buf), "sys     .txt");
+    STR(fmt_name("RO.TXT", AT_RDONLY | AT_ARCH, buf), "RO      .TXT");
+    /* sizes in a column */
+    STR(fmt_size(0, 9, buf), "0");
+    STR(fmt_size(15349, 9, buf), "15,349");
+    STR(fmt_size(9999999UL, 9, buf), "9,999,999");
+    STR(fmt_size(10000000UL, 9, buf), "10000000");
+    STR(fmt_size(999999999UL, 9, buf), "999999999");
+    STR(fmt_size(1000000000UL, 9, buf), "976,562K");
+    STR(fmt_size(4294967295UL, 9, buf), "4194303K");
+    STR(fmt_size(1234567UL, 8, buf), "1234567");
+    STR(fmt_size(99999999UL, 8, buf), "99999999");
+    STR(fmt_size(100000000UL, 8, buf), "97,656K");
+    STR(fmt_size(4294967295UL, 8, buf), "4194303K");
+    STR(fmt_size(999999999UL, 12, buf), "999,999,999");
+    STR(fmt_size(4294967295UL, 12, buf), "4294967295");
 }
 
 static void test_clock(void)

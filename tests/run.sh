@@ -181,6 +181,27 @@ for d in E0 E1 E2 E3; do
     done
 done
 
+# the file list's columns: stems short and full, extensions short,
+# full and none, each attribute alone and all four, and dates and times
+# with one and two digits
+mmd -i fd.img ::COL
+col() {     # col NAME SIZE WHEN [ATTRIBUTES]
+    head -c "$2" /dev/zero > col.tmp
+    touch -d "$3" col.tmp
+    mcopy -m -i fd.img col.tmp "::COL/$1"
+    mattrib -i fd.img -a ${4:-} "::COL/$1"
+}
+col A.TXT 1234 '1993-10-27 18:35:36'
+col ALL.TXT 15349 '1993-10-27 18:35:36' '+r +a +s +h'
+col ARC.TXT 29704 '1993-02-12 10:19:04' +a
+col BIG.DAT 123456 '1999-12-31 23:59:58'
+col HID.TXT 1 '1993-10-27 18:35:36' +h
+col LONGNAME.EXT 455 '1993-07-04 15:28:38'
+col NOEXT 0 '2000-01-01 00:00:00'
+col RO.TXT 1234 '1993-10-27 12:00:00' +r
+col SYS.TXT 1234 '1993-10-27 18:35:36' +s
+col Z.C 7 '1993-10-27 01:02:04'
+
 # a path longer than the header has room for beside the clock
 mkdir -p c/Z/ZC/P/AAAAAAAA/BBBBBBBB/CCCCCCCC/DDDDDDDD/EEEEEEEE/FFFFFFFF
 
@@ -638,6 +659,10 @@ EOS
 keys 95 <<'EOS'
 {ENTER}{SNAP C:\S95A.TXT}{WAIT 6}{SNAP C:\S95B.TXT}
 EOS
+keys 97 <<'EOS'
+{ENTER}{SNAP C:\S97A.TXT}tt{SNAP C:\S97B.TXT}
+{ENTER}{SNAP C:\S97C.TXT}
+EOS
 keys 96 <<'EOS'
 {SNAP C:\S96A.TXT}
 EOS
@@ -797,6 +822,8 @@ call rc 64
 set GRTREE_FAULT=
 grtreef --keys=K65.TXT C:\X
 call rc 65
+grtree --keys=K97.TXT A:\COL
+call rc 97
 grtree --keys=K96.TXT C:\Z\ZC\P\AAAAAAAA\BBBBBBBB\CCCCCCCC\DDDDDDDD\EEEEEEEE\FFFFFFFF
 call rc 96
 time 11:59:56
@@ -856,6 +883,15 @@ expect() {
 # screen NAME: the snapshot SNAME.TXT, CRs removed, on standard output
 screen() {
     tr -d '\r' < "c/S$1.TXT" 2>/dev/null
+}
+
+# f NAME.EXT: the name as the file list shows it, the stem in 8
+# columns, a dot and the extension in 3
+f() {
+    case $1 in
+    *.*) printf '%-8s.%-3s' "${1%%.*}" "${1#*.}" ;;
+    *)   printf '%-8s.   ' "$1" ;;
+    esac
 }
 
 # has NAME TEXT: the screen has the text
@@ -954,12 +990,12 @@ header() {
 }
 header 10A "^ Path: C:\\\\ {49}$clock ?\$"
 order 10A '+BIG' '+DEST' '+GAMES' '+T' '+V' '+WIDE' '+X'
-has 10A 'GRTREE.EXE'
+has 10A "$(f GRTREE.EXE)"
 has 10A 'DIR   Delete  Filespec'
 has 10B 'Path: C:\T'
-has 10B 'ONE.TXT'
+has 10B "$(f ONE.TXT)"
 has 10C 'Path: C:\T\SUB'
-order 10C '-T' 'OTHER' 'IN.TXT'
+order 10C '-T' 'OTHER' "$(f IN.TXT)"
 has 10D 'Path: C:\T'
 hasnt 10D 'OTHER'
 has 10D '+T'
@@ -970,20 +1006,22 @@ has 10F 'Quit GR-Tree?'
 # the file window
 rc 11 0
 has 11A 'FILE  Attrib  Copy'
-order 11A 'ONE.TXT' 'THREE.TXT' 'TWO.DAT'
-has 11A 'ONE.TXT                 14  2001-02-03 04:05'
-has 11A 'TWO.DAT              5,000'
+order 11A "$(f ONE.TXT)" "$(f THREE.TXT)" "$(f TWO.DAT)"
+# the columns: name, size, attributes, date, time
+has 11A 'ONE     .TXT       14 '
+has 11A ' 2-03-01  4:05:06 am'
+has 11A 'TWO     .DAT    5,000 '
 figure 11A Directory Files 3
 figure 11A Directory Bytes 5,314
 has 11B 'Extension'
-order 11B 'TWO.DAT' 'ONE.TXT' 'THREE.TXT'
+order 11B "$(f TWO.DAT)" "$(f ONE.TXT)" "$(f THREE.TXT)"
 has 11C 'Size'
-order 11C 'TWO.DAT' 'THREE.TXT' 'ONE.TXT'
+order 11C "$(f TWO.DAT)" "$(f THREE.TXT)" "$(f ONE.TXT)"
 has 11D 'Date'
-order 11D 'THREE.TXT' 'ONE.TXT'
+order 11D "$(f THREE.TXT)" "$(f ONE.TXT)"
 has 11E '*.TXT'
-order 11E 'THREE.TXT' 'ONE.TXT'
-hasnt 11E 'TWO.DAT'
+order 11E "$(f THREE.TXT)" "$(f ONE.TXT)"
+hasnt 11E "$(f TWO.DAT)"
 figure 11E Directory Files 2
 
 # tagging
@@ -1002,7 +1040,7 @@ figure 12F Tagged Bytes 5,014
 
 # copy
 rc 13 0
-order 13A 'COPY1.TXT' 'ONE.TXT' 'THREE.TXT'
+order 13A "$(f COPY1.TXT)" "$(f ONE.TXT)" "$(f THREE.TXT)"
 figure 13A Directory Files 4
 has 13B 'Replace the existing file?'
 has 13B 'C:\DEST\ONE.TXT'
@@ -1026,33 +1064,33 @@ check "step 15: tagged copy to A:" sh -c '
     done
     cmp -s fd.ONE.TXT c/T/ONE.TXT && cmp -s fd.THREE.TXT c/T/THREE.TXT'
 check "step 15: tagged move" test -f c/GAMES/COPY1.TXT -a ! -e c/T/COPY1.TXT
-hasnt 15A 'COPY1.TXT'
+hasnt 15A "$(f COPY1.TXT)"
 figure 15A Tagged Files 0
 check "step 15: move to another drive" sh -c '
     mcopy -n -i fd.img ::MOVED.DAT fd.MOVED.DAT &&
     [ "$(wc -c < fd.MOVED.DAT)" -eq 5000 ] && [ ! -e c/T/TWO.DAT ]'
-hasnt 15B 'TWO.DAT'
+hasnt 15B "$(f TWO.DAT)"
 figure 15B Directory Files 2
 
 # delete
 rc 16 0
 has 16A 'Delete D1.TXT?'
 has 16B 'Delete 2 tagged files?'
-order 16C 'KEEP.TXT' 'RO.TXT' 'RO2.TXT' 'RO3.TXT'
-hasnt 16C 'D2.TXT'
+order 16C "$(f KEEP.TXT)" "$(f RO.TXT)" "$(f RO2.TXT)" "$(f RO3.TXT)"
+hasnt 16C "$(f D2.TXT)"
 has 16D 'RO.TXT is read-only. Delete it anyway?'
-has 16E 'KEEP.TXT'
+has 16E "$(f KEEP.TXT)"
 figure 16E Directory Files 1
 check "step 16: only KEEP.TXT is left" sh -c '
     [ "$(mdir -i fd.img -b ::DEL | tr -d "\r")" = "::/DEL/KEEP.TXT" ]'
 
 # rename and attributes
 rc 17 0
-order 17A 'NEW.TXT' 'X2.TXT' 'X3.TXT'
-hasnt 17A 'X1.TXT'
+order 17A "$(f NEW.TXT)" "$(f X2.TXT)" "$(f X3.TXT)"
+hasnt 17A "$(f X1.TXT)"
 has 17B 'Cannot rename NEW.TXT'
 has 17B 'That name is already used'
-has 17C 'RH.A'
+has 17C 'ra.h'
 has 17D 'Not an attribute change'
 check "step 17: renamed" fd_has ATT/NEW.TXT
 check "step 17: the old name is gone" fd_hasnt ATT/X1.TXT
@@ -1079,14 +1117,14 @@ check "step 18: a directory with files was not" test -f c/T/ONE.TXT
 # running programs
 rc 19 0
 has 19A 'Path: C:\X'
-has 19A 'RAN.TXT'
+has 19A "$(f RAN.TXT)"
 check "step 19: a DOS command ran in the directory" cmp -s c/X/A.TXT c/X/RAN.TXT
 check "step 19: a program ran, with memory for it" \
     grep -q '^grtree (dos-grtree16)' c/NEST.TXT
 has 19B 'Command to run in this directory:'
 has 19B 'HELLO.BAT'
 has 19C 'FILE  Attrib'
-has 19C 'OUT.TXT'
+has 19C "$(f OUT.TXT)"
 check "step 19: a batch file ran" grep -q ran c/X/OUT.TXT
 check "step 19: the current directory is as it was" \
     sh -c '[ "$(tr -d "\r" < c/CWD.TXT)" = "C:\\" ]'
@@ -1161,7 +1199,7 @@ check "step 26: nothing is left of the copy" fd_hasnt FULL.DAT
 rc 27 0
 has 27A 'Path: A:\'
 has 27A 'GRTEST'
-has 27A 'MOVED.DAT'
+has 27A "$(f MOVED.DAT)"
 has 27B 'Q: cannot be used'
 has 27B 'There is no such drive'
 
@@ -1246,13 +1284,13 @@ rc 41 0
 has 41A 'This file could not be removed and is left on the disk:'
 has 41A 'C:\Z\F2\~GRT000.$$$'
 has 41B 'Cannot copy SRC.TXT'
-order 41C 'OLD.TXT' 'SRC.TXT' '~GRT000.$$$'
+order 41C "$(f OLD.TXT)" "$(f SRC.TXT)" "$(f '~GRT000.$$$')"
 figure 41C Directory Files 3
 has 41D 'The existing file could not be put back. It is kept as:'
 has 41D 'C:\Z\F2\~GRT002.$$$'
 has 41E 'Cannot copy SRC.TXT'
-hasnt 41F 'OLD.TXT'
-has 41F '~GRT002.$$$'
+hasnt 41F "$(f OLD.TXT)"
+has 41F "$(f '~GRT002.$$$')"
 check "step 41: the file that could not be put back is kept, whole" \
     cmp -s old.txt 'c/Z/F2/~GRT002.$$$'
 check "step 41: the unfinished copy that could not be removed is there" \
@@ -1262,7 +1300,7 @@ check "step 41: the source is untouched" cmp -s new.txt c/Z/F2/SRC.TXT
 rc 42 0
 has 42A 'Done, but the file that was replaced is left as:'
 has 42A 'C:\Z\F3\~GRT001.$$$'
-has 42B '~GRT001.$$$'
+has 42B "$(f '~GRT001.$$$')"
 check "step 42: the copy replaced the file" cmp -s new.txt c/Z/F3/OLD.TXT
 check "step 42: the replaced file is kept" cmp -s old.txt 'c/Z/F3/~GRT001.$$$'
 
@@ -1274,7 +1312,7 @@ done
 has 43A 'The source cannot be read'
 has 43B 'The existing file cannot be set aside'
 has 43C 'Access denied'
-order 43D 'OLD.TXT' 'SRC.TXT'
+order 43D "$(f OLD.TXT)" "$(f SRC.TXT)"
 figure 43D Directory Files 2
 check "step 43: the destination survived the failed rename" cmp -s old.txt c/Z/M1/OLD.TXT
 check "step 43: so did the source" cmp -s new.txt c/Z/M1/SRC.TXT
@@ -1284,13 +1322,13 @@ rc 44 0
 has 44A 'The existing file could not be put back. It is kept as:'
 has 44A 'C:\Z\M2\~GRT000.$$$'
 has 44B 'Cannot move SRC.TXT'
-order 44C 'SRC.TXT' '~GRT000.$$$'
+order 44C "$(f SRC.TXT)" "$(f '~GRT000.$$$')"
 check "step 44: the destination is kept under its temporary name" \
     cmp -s old.txt 'c/Z/M2/~GRT000.$$$'
 check "step 44: the source is where it was" cmp -s new.txt c/Z/M2/SRC.TXT
 
 rc 45 0
-hasnt 45A 'SRC.TXT'
+hasnt 45A "$(f SRC.TXT)"
 figure 45A Directory Files 1
 check "step 45: the move replaced the file" cmp -s new.txt c/Z/M3/OLD.TXT
 check "step 45: the source is gone" test ! -e c/Z/M3/SRC.TXT
@@ -1309,14 +1347,14 @@ has 46E 'The copy cannot be checked'
 has 46F 'The copy cannot be checked'
 has 46G 'Access denied'
 has 46H 'The source cannot be deleted'
-has 46I 'SRC.TXT'
+has 46I "$(f SRC.TXT)"
 figure 46I Directory Files 2
 check "step 46: the source is kept after every failure" cmp -s new.txt c/Z/X1/SRC.TXT
 check "step 46: the file on the other drive survived" fd_same F/OLD.TXT old.txt
 fd_no_temp F
 
 rc 47 0
-hasnt 47A 'SRC.TXT'
+hasnt 47A "$(f SRC.TXT)"
 check "step 47: the move replaced the file on the other drive" fd_same G/OLD.TXT new.txt
 check "step 47: with the source's date and time" sh -c '
     mdir -i fd.img ::G/OLD.TXT | grep -q "2002-03-04  *5:06"'
@@ -1451,8 +1489,8 @@ has 73B 'Not deleted, and no longer read-only: its attributes could not be put b
 has 73B 'A:\DR\R2.TXT'
 has 73C 'Cannot delete R2.TXT'
 has 73C 'Access denied'
-has 73D 'R.SA'
-has 73D '..SA'
+has 73D 'ras.'
+has 73D '.as.'
 check "step 73: the files are whole" sh -c '
     mcopy -n -i fd.img ::DR/R.TXT r1.cmp && cmp -s r1.cmp old.txt &&
     mcopy -n -i fd.img ::DR/R2.TXT r2.cmp && cmp -s r2.cmp old.txt'
@@ -1470,25 +1508,25 @@ check "step 74: the copy was removed" sh -c '[ -z "$(ls c/Z/MV)" ]'
 unread='This directory cannot be read'
 rc 80 0
 has 80A 'Path: C:\Z\ZC\N\A'
-order 80A 'ONE.TXT' 'THREE.TXT' 'TWO.DAT'
+order 80A "$(f ONE.TXT)" "$(f THREE.TXT)" "$(f TWO.DAT)"
 figure 80A Directory Files 3
 figure 80A Directory Bytes 5,314
 figure 80A Tagged Files 0
 has 80B 'Path: C:\Z\ZC\N\B'
-order 80B 'B1.TXT' 'B2.DAT'
+order 80B "$(f B1.TXT)" "$(f B2.DAT)"
 figure 80B Directory Files 2
 # another sort order and another filespec, of the listing kept
-order 80C 'TWO.DAT' 'ONE.TXT' 'THREE.TXT'
-order 80D 'ONE.TXT' 'THREE.TXT'
-hasnt 80D 'TWO.DAT'
+order 80C "$(f TWO.DAT)" "$(f ONE.TXT)" "$(f THREE.TXT)"
+order 80D "$(f ONE.TXT)" "$(f THREE.TXT)"
+hasnt 80D "$(f TWO.DAT)"
 figure 80D Directory Files 2
 # a branch opened from the listing kept
 has 80E '-A'
 hasnt 80E "$unread"
 order 80F '-A' 'SUB'
 has 80F 'Path: C:\Z\ZC\N\B'
-has 80F 'B1.TXT'
-hasnt 80F 'B2.DAT'
+has 80F "$(f B1.TXT)"
+hasnt 80F "$(f B2.DAT)"
 # a directory not shown before is read, here and for its branch
 has 80G 'Path: C:\Z\ZC\N\C'
 has 80G "$unread"
@@ -1498,16 +1536,16 @@ has 80I 'Cache: 2 directories in 180 of 16,368 bytes.'
 
 rc 81 0
 # copied and moved to a directory whose listing was kept
-order 81A 'B1.TXT' 'B2.DAT' 'HEX.DAT' 'ONE.TXT'
+order 81A "$(f B1.TXT)" "$(f B2.DAT)" "$(f HEX.DAT)" "$(f ONE.TXT)"
 figure 81A Directory Files 4
 has 81B 'Path: C:\Z\ZC\O\A'
-hasnt 81B 'ONE.TXT'
+hasnt 81B "$(f ONE.TXT)"
 figure 81B Directory Files 3
 # deleted and renamed, then left and shown again
 has 81C 'Path: C:\Z\ZC\O\B'
-order 81C 'HEX.DAT' 'ONE.TXT' 'REN.DAT'
-hasnt 81C 'B1.TXT'
-hasnt 81C 'B2.DAT'
+order 81C "$(f HEX.DAT)" "$(f ONE.TXT)" "$(f REN.DAT)"
+hasnt 81C "$(f B1.TXT)"
+hasnt 81C "$(f B2.DAT)"
 figure 81C Directory Files 3
 # a saved hex edit takes the directory's listing out
 has 81D 'Cache: 2 directories'
@@ -1523,11 +1561,11 @@ check "step 81: the directories were made, removed and renamed" sh -c '
 
 rc 82 0
 has 82A "$unread"
-has 82B 'ONE.TXT'
+has 82B "$(f ONE.TXT)"
 has 82C "$unread"
 has 82D 'Cache: 1 directory in'
 has 82E 'Path: C:\Z\ZC\X\B'
-order 82E 'B1.TXT' 'B2.DAT' 'EXT.TXT'
+order 82E "$(f B1.TXT)" "$(f B2.DAT)" "$(f EXT.TXT)"
 
 rc 83 0
 has 83A 'Cache: 0 directories in 0 of 16,368 bytes.'
@@ -1535,7 +1573,7 @@ has 83B "$unread"
 
 rc 84 0
 has 84A 'Path: C:\Z\ZC\E\E0'
-has 84A 'E0001.DAT'
+has 84A "$(f E0001.DAT)"
 figure 84A Directory Files 60
 has 84B 'Cache: 0 directories in 0 of 1,008 bytes.'
 # 10 bytes, the name's 12 and 20 entries of 23, twice; E0 took nothing out
@@ -1543,11 +1581,11 @@ has 84C 'Cache: 2 directories in 964 of 1,008 bytes.'
 has 84D 'Cache: 2 directories in 964 of 1,008 bytes.'
 # E2, shown since E3 was, is kept; E3 made way for E1
 has 84E 'Path: C:\Z\ZC\E\E2'
-has 84E 'E2001.DAT'
+has 84E "$(f E2001.DAT)"
 has 84F 'Path: C:\Z\ZC\E\E3'
 has 84F "$unread"
 has 84G 'Path: C:\Z\ZC\E\E1'
-has 84G 'E1001.DAT'
+has 84G "$(f E1001.DAT)"
 has 84H 'Path: C:\Z\ZC\E\E0'
 has 84H "$unread"
 
@@ -1572,7 +1610,7 @@ check "steps 89 to 91: a bad cache size shows nothing" sh -c '
     [ ! -s c/O89.TXT ] && [ ! -s c/O90.TXT ] && [ ! -s c/O91.TXT ]'
 rc 88 0
 check "step 88: the command ran" grep -q ran c/X88.TXT
-has 88A 'ONE.TXT'
+has 88A "$(f ONE.TXT)"
 has 88B 'Cache: none, as there is no memory to spare.'
 has 88C "$unread"
 
@@ -1613,6 +1651,34 @@ EOS
 rc 65 2
 check "step 65: the command ran before memory ran out" grep -q ran c/X65.TXT
 check "step 65: the program ended there" test ! -e c/S65A.TXT
+
+# The file list's columns, as XTreeGold has them: the stem in 8, a dot,
+# the extension in 3; the size ending in one column; attributes r, a,
+# s, h; the date; the time.  A hidden or system file is in lower case.
+rc 97 0
+has 97A ' A       .TXT    1,234 .... 10-27-93  6:35:36 pm '
+has 97A ' all     .txt   15,349 rash 10-27-93  6:35:36 pm '
+has 97A ' ARC     .TXT   29,704 .a..  2-12-93 10:19:04 am '
+has 97A ' BIG     .DAT  123,456 .... 12-31-99 11:59:58 pm '
+has 97A ' hid     .txt        1 ...h 10-27-93  6:35:36 pm '
+has 97A ' LONGNAME.EXT      455 ....  7-04-93  3:28:38 pm '
+has 97A ' NOEXT   .           0 ....  1-01-00 12:00:00 am '
+has 97A ' RO      .TXT    1,234 r... 10-27-93 12:00:00 pm '
+has 97A ' sys     .txt    1,234 ..s. 10-27-93  6:35:36 pm '
+has 97A ' Z       .C          7 .... 10-27-93  1:02:04 am '
+order 97A "$(f A.TXT)" 'all     .txt' "$(f ARC.TXT)" "$(f BIG.DAT)" 'hid     .txt' \
+    "$(f LONGNAME.EXT)" "$(f NOEXT)" "$(f RO.TXT)" 'sys     .txt' "$(f Z.C)"
+figure 97A Directory Files 10
+# the tag mark follows the name and leaves the columns where they are
+mark=$(printf '\004')
+has 97B " A       .TXT$mark   1,234 .... 10-27-93  6:35:36 pm "
+has 97B " all     .txt$mark  15,349 rash 10-27-93  6:35:36 pm "
+has 97B ' ARC     .TXT   29,704 .a..  2-12-93 10:19:04 am '
+figure 97B Tagged Files 2
+figure 97B Tagged Bytes 16,583
+# the same lines in the small file window under the tree
+has 97C 'DIR   Delete  Filespec'
+has 97C ' ARC     .TXT   29,704 .a..  2-12-93 10:19:04 am '
 
 # The clock, with DOS's time set before each step: 6 seconds take it
 # past noon, and past midnight into the next day.

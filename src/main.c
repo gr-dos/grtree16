@@ -231,24 +231,30 @@ static void draw_tree(void)
     }
 }
 
+/* A file's line, in XTreeGold's columns:
+ *   stem in 8, dot, extension in 3; the tag mark; the size, ending in
+ *   column 21; the attributes; the date; the time
+ *    XTLINK  .COM   29,704 .a..  2-12-93 10:19:04 am
+ */
 static void draw_file_row(unsigned i)
 {
-    char line[LW + 1], num[14];
+    char line[LW + 1], num[14], name[13];
     struct fent __far *p = &flist[i];
     int n, a;
 
     memset(line, ' ', LW);
     line[LW] = 0;
+    files_name(i, name);
+    memcpy(line + 1, fmt_name(name, p->attr, num), 12);
+    /* the mark takes the first of the size's nine columns */
     if (p->tag)
-        line[1] = 0x04;
-    for (n = 0; p->name[n]; n++)
-        line[2 + n] = p->name[n];
-    fmt_num(p->size, num);
+        line[13] = 0x04;
+    fmt_size(p->size, p->tag ? 8 : 9, num);
     n = strlen(num);
-    memcpy(line + 28 - n, num, n);
-    memcpy(line + 30, fmt_date(p->date, num), 10);
-    memcpy(line + 41, fmt_time(p->time, num), 5);
-    memcpy(line + 48, fmt_attr(p->attr, num), 4);
+    memcpy(line + 22 - n, num, n);
+    memcpy(line + 23, fmt_attr(p->attr, num), 4);
+    memcpy(line + 28, fmt_date(p->date, num), 8);
+    memcpy(line + 37, fmt_time(p->time, num), 11);
     if (mode && (int)i == fcur)
         a = p->tag ? A_TAGSEL : A_SEL;
     else

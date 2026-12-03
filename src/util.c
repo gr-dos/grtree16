@@ -83,35 +83,6 @@ char *fmt_hex(unsigned long v, int digits, char *buf)
     return buf;
 }
 
-static void two(unsigned v, char *buf)
-{
-    buf[0] = (char)('0' + v / 10 % 10);
-    buf[1] = (char)('0' + v % 10);
-}
-
-char *fmt_date(unsigned date, char *buf)
-{
-    unsigned year = 1980 + ((date >> 9) & 0x7f);
-
-    two(year / 100, buf);
-    two(year % 100, buf + 2);
-    buf[4] = '-';
-    two((date >> 5) & 15, buf + 5);
-    buf[7] = '-';
-    two(date & 31, buf + 8);
-    buf[10] = 0;
-    return buf;
-}
-
-char *fmt_time(unsigned time, char *buf)
-{
-    two((time >> 11) & 31, buf);
-    buf[2] = ':';
-    two((time >> 5) & 63, buf + 3);
-    buf[5] = 0;
-    return buf;
-}
-
 static void pair(char *p, unsigned v, unsigned pad)
 {
     p[0] = (char)(v >= 10 ? '0' + v / 10 % 10 : pad);
@@ -152,14 +123,78 @@ char *fmt_path(const char *path, unsigned width, char *buf)
     return buf;
 }
 
+char *fmt_date(unsigned date, char *buf)
+{
+    pair(buf, (date >> 5) & 15, ' ');
+    buf[2] = '-';
+    pair(buf + 3, date & 31, '0');
+    buf[5] = '-';
+    pair(buf + 6, (80 + ((date >> 9) & 0x7f)) % 100, '0');
+    buf[8] = 0;
+    return buf;
+}
+
+char *fmt_time(unsigned time, char *buf)
+{
+    char all[CLOCK_LEN + 1];
+
+    fmt_clock(0, 0, 0, (time >> 11) & 31, (time >> 5) & 63, (time & 31) * 2, all);
+    strcpy(buf, all + 9);
+    return buf;
+}
+
 char *fmt_attr(unsigned attr, char *buf)
 {
-    buf[0] = (char)(attr & AT_RDONLY ? 'R' : '.');
-    buf[1] = (char)(attr & AT_HIDDEN ? 'H' : '.');
-    buf[2] = (char)(attr & AT_SYSTEM ? 'S' : '.');
-    buf[3] = (char)(attr & AT_ARCH ? 'A' : '.');
+    buf[0] = (char)(attr & AT_RDONLY ? 'r' : '.');
+    buf[1] = (char)(attr & AT_ARCH ? 'a' : '.');
+    buf[2] = (char)(attr & AT_SYSTEM ? 's' : '.');
+    buf[3] = (char)(attr & AT_HIDDEN ? 'h' : '.');
     buf[4] = 0;
     return buf;
+}
+
+char *fmt_name(const char *name, unsigned attr, char *buf)
+{
+    const char *dot = strchr(name, '.');
+    unsigned n = dot ? (unsigned)(dot - name) : strlen(name), i;
+
+    memset(buf, ' ', 12);
+    buf[12] = 0;
+    if (n > 8)
+        n = 8;
+    memcpy(buf, name, n);
+    buf[8] = '.';
+    for (i = 0; dot && i < 3 && dot[1 + i]; i++)
+        buf[9 + i] = dot[1 + i];
+    if (attr & (AT_HIDDEN | AT_SYSTEM))
+        for (i = 0; i < 12; i++)
+            if (buf[i] >= 'A' && buf[i] <= 'Z')
+                buf[i] = (char)(buf[i] + 32);
+    return buf;
+}
+
+static char *plain(unsigned long v, char *buf)
+{
+    char tmp[11];
+    int n = 0, i = 0;
+
+    do {
+        tmp[n++] = (char)('0' + (int)(v % 10));
+        v /= 10;
+    } while (v);
+    while (n)
+        buf[i++] = tmp[--n];
+    buf[i] = 0;
+    return buf;
+}
+
+char *fmt_size(unsigned long v, unsigned width, char *buf)
+{
+    if (strlen(fmt_num(v, buf)) <= width || strlen(plain(v, buf)) <= width)
+        return buf;
+    if (strlen(fmt_num(v >> 10, buf)) >= width)
+        plain(v >> 10, buf);
+    return strcat(buf, "K");
 }
 
 int parse_hex(const char *s, unsigned long *v)

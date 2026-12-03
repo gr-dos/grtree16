@@ -34,11 +34,6 @@ char *fmt_num(unsigned long v, char *buf);
 /* v as exactly `digits` upper-case hexadecimal digits.  Returns buf. */
 char *fmt_hex(unsigned long v, int digits, char *buf);
 
-/* A DOS packed date as YYYY-MM-DD (11 bytes) and a packed time as
- * HH:MM (6 bytes).  Return buf. */
-char *fmt_date(unsigned date, char *buf);
-char *fmt_time(unsigned time, char *buf);
-
 /* A date and a time of day as the header shows them, MM-DD-YY and a
  * 12-hour clock: "12-03-26  4:39:47 am" (21 bytes).  The hour, 0 to
  * 23, takes two columns; 0 is 12 am and 12 is 12 pm.  Returns buf. */
@@ -51,9 +46,28 @@ char *fmt_clock(unsigned year, unsigned month, unsigned day,
  * them, as in C:\...\LONG\PATH (width + 1 bytes).  Returns buf. */
 char *fmt_path(const char *path, unsigned width, char *buf);
 
-/* Attributes as four characters, R, H, S and A, or a dot for each one
- * not set (5 bytes).  Returns buf. */
+/* A DOS packed date and time as the file list shows them, in
+ * XTreeGold's manner: " 2-12-93", the month without a zero before it
+ * (9 bytes), and "10:19:04 am", the hour likewise (12 bytes).  Return
+ * buf. */
+char *fmt_date(unsigned date, char *buf);
+char *fmt_time(unsigned time, char *buf);
+
+/* Attributes as four characters in XTreeGold's order, r, a, s and h,
+ * or a dot for each one not set (5 bytes).  Returns buf. */
 char *fmt_attr(unsigned attr, char *buf);
+
+/* A file's name in columns, the extensions under each other: the stem
+ * in 8, a dot, the extension in 3, as in "Z       .CFG" and, with no
+ * extension, "NOEXT   .   " (13 bytes).  The name of a hidden or
+ * system file is put in lower case, as XTreeGold shows it.  Returns
+ * buf. */
+char *fmt_name(const char *name, unsigned attr, char *buf);
+
+/* v in at most `width` characters, 8 or more: with thousands
+ * separators if they fit, else its digits alone, else in units of 1024
+ * with a K after them (14 bytes).  Returns buf. */
+char *fmt_size(unsigned long v, unsigned width, char *buf);
 
 /* A hexadecimal number of 1 to 8 digits, with blanks around it
  * allowed.  Returns 1 and stores it, or 0. */
