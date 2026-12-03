@@ -69,8 +69,10 @@ Notes
 
   V shows a text file as text and any other file in hex, which it
   tells by the file's first bytes; H and T change between the two,
-  and nothing can be changed there. E opens a text file in the text
-  editor and any other file in the hex editor.
+  and nothing can be changed there. In hex the arrows move the
+  display a row, PgUp and PgDn a page, Home and End to the ends, and
+  G goes to an offset; there is no cursor. E opens a text file in
+  the text editor and any other file in the hex editor.
 
   The text editor inserts what is typed. Enter breaks the line,
   Backspace and Del delete, Ctrl+Y deletes the line, Ctrl+PgUp and

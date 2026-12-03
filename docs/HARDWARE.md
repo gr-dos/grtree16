@@ -48,7 +48,8 @@ has not been run yet for version 0.01.
 | 15 | `E`, change a byte, Esc, `N` | the file is unchanged |
 | 15a | `E` on a copy of `AUTOEXEC.BAT` or another text file: type a line, delete one with Ctrl+`Y`, `F2`, Esc; `TYPE` the file | the text editor, not hex; typing keeps up with the keys; the file has exactly those changes |
 | 15b | `E` on a text file of 30 KB or more: PgDn through it, Ctrl+PgDn, Ctrl+PgUp | note how long each takes on this machine |
-| 15c | `E` on an `.EXE` file, and `V` on it | the hex editor; the hex display with no editing |
+| 15c | `E` on an `.EXE` file, and `V` on it | the hex editor, with a cursor on a byte; the hex display with no cursor and no editing |
+| 15d | In `V` on a large `.EXE`: hold Down, hold PgDn to the end, End, Home | the display moves a row or a page at each key and keeps up; it stops with the file's last row at the bottom |
 | 16 | `X` `MEM` (or `CHKDSK`) | free memory is about 57 KB, plus what the command processor run for the command takes, less than at the DOS prompt; a key returns to the same tree and file |
 | 17 | `X` on a large program, for example an editor | it runs; GR-Tree returns with the directory shown again |
 | 18 | `M`, `R`, `D` in the tree on a scratch directory | made, renamed, removed; `D` on a directory with files is refused |

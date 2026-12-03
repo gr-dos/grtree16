@@ -261,6 +261,14 @@ truncate -s 12345678 c/Z/ZC/SZ/C.DAT
 truncate -s 100000000 c/Z/ZC/SZ/D.DAT
 truncate -s 1234567890 c/Z/ZC/SZ/E.DAT
 
+# for the read-only hex view: a binary file of 64 rows, one of a row
+# and a part, and an empty file
+mkdir c/Z/ZC/HV
+cp vb.orig c/Z/ZC/HV/BIN.DAT
+: > c/Z/ZC/HV/EMPTY.DAT
+printf '\001nineteen more bytes' > c/Z/ZC/HV/SHORT.DAT
+cp c/Z/ZC/HV/SHORT.DAT hvshort.orig
+
 # for the editor's columns: a line of tabs that ends at column 65,544,
 # so its last characters are on both sides of 65,535, and one wider
 mkdir c/Z/ZC/EW
@@ -739,6 +747,23 @@ EOS
 keys 95 <<'EOS'
 {ENTER}{SNAP C:\S95A.TXT}{WAIT 6}{SNAP C:\S95B.TXT}
 EOS
+# --- V's hex display moves by rows and pages and has no cursor; the
+# hex editor keeps its cursor.  The files are BIN.DAT, EMPTY.DAT and
+# SHORT.DAT.
+keys 117 <<'EOS'
+{ENTER}v{SNAP C:\S117A.TXT}{ATTR C:\S117B.TXT}
+{DOWN}{SNAP C:\S117C.TXT}{DOWN}{DOWN}{UP}{SNAP C:\S117D.TXT}
+{RIGHT}{RIGHT}{LEFT}{SNAP C:\S117E.TXT}
+{PGDN}{SNAP C:\S117F.TXT}{PGDN}{SNAP C:\S117G.TXT}{PGDN}{SNAP C:\S117H.TXT}
+{DOWN}{PGDN}{SNAP C:\S117I.TXT}{PGUP}{SNAP C:\S117J.TXT}
+{HOME}{SNAP C:\S117K.TXT}{UP}{PGUP}{SNAP C:\S117L.TXT}{END}{SNAP C:\S117M.TXT}
+g1F5{ENTER}{SNAP C:\S117N.TXT}{F5}3ff{ENTER}{SNAP C:\S117O.TXT}
+g9999{ENTER}{SNAP C:\S117P.TXT}g{ESC}{SNAP C:\S117Q.TXT}
+t{SNAP C:\S117R.TXT}h{SNAP C:\S117S.TXT}e7A{TAB}zz{F2}{SNAP C:\S117T.TXT}{ATTR C:\S117U.TXT}{ESC}
+e{DOWN}{RIGHT}{SNAP C:\S117V.TXT}{ATTR C:\S117W.TXT}{PGDN}{END}{SNAP C:\S117X.TXT}{ESC}{ESC}
+{DOWN}v{SNAP C:\S117Y.TXT}h{SNAP C:\S117Z.TXT}{DOWN}{PGDN}{END}g10{ENTER}{SNAP C:\S117AA.TXT}{ESC}
+{DOWN}v{SNAP C:\S117AB.TXT}{DOWN}{PGDN}{END}{SNAP C:\S117AC.TXT}g13{ENTER}{SNAP C:\S117AD.TXT}{ESC}
+EOS
 # --- the command rows are written once each when a modifier key goes
 # down or comes up: three rows written, counted in the test build
 keys 116 <<'EOS'
@@ -1113,6 +1138,8 @@ grtreef --keys=K107.TXT C:\Z\ZC\EH
 call rc 107
 grtree --keys=K96.TXT C:\Z\ZC\P\AAAAAAAA\BBBBBBBB\CCCCCCCC\DDDDDDDD\EEEEEEEE\FFFFFFFF
 call rc 96
+grtree --keys=K117.TXT C:\Z\ZC\HV
+call rc 117
 grtreef --keys=K116.TXT C:\Z\ZC\ED
 call rc 116
 grtree --keys=K115.TXT C:\Z\ZC\EW
@@ -1218,6 +1245,16 @@ colour() {
         ok
     else
         not_ok "colours $1: row $2 column $3 is \"$got\", not $4"
+    fi
+}
+
+# row NAME N REGEX: row N of the screen, from 0, matches
+row() {
+    if screen "$1" | sed -n "$(($2 + 1))p" | grep -Eq -e "$3"; then
+        ok
+    else
+        not_ok "screen $1: row $2 is not $3"
+        screen "$1" | sed 's/^/    | /'
     fi
 }
 
@@ -2061,7 +2098,9 @@ has 100C '00000000  00 01 02 03 04 05 06 07-08 09 0A 0B 0C 0D 0E 0F'
 hasnt 100C 'EDIT'
 has 100C 'at 00000000 of 00000400'
 has 100D '00000150  50 51 52 53'
-has 100E 'at 000003FF of 00000400'
+# the last page: 21 rows, to the file's last
+has 100E 'at 000002B0 of 00000400'
+has 100E '000003F0  F0 F1 F2 F3'
 has 100F 'at 00000100 of 00000400'
 has 100G 'View: C:\Z\ZC\VB\BIN.DAT'
 has 100H 'Hex:  C:\Z\ZC\VB\BIN.DAT'
@@ -2343,6 +2382,75 @@ header 94B "^ Path: C:\\\\T {48}$today 12:00:0[0-9] pm ?\$"
 # not on the help screen, and back with the header
 hasnt 94C "$today"
 header 94D "^ Path: C:\\\\T {48}$today 12:00:0[0-9] pm ?\$"
+# V's hex display: rows and pages, no cursor
+rc 117 0
+# hexview NAME TOP LAST: the title has the offset TOP, the first row
+# is TOP's and the last row shown is LAST's
+hexview() {
+    has "$1" "Hex:  C:\\Z\\ZC\\HV\\BIN.DAT            at $2 of 00000400"
+    row "$1" 1 "^  $2  "
+    row "$1" 21 "^  $3  "
+}
+hexview 117A 00000000 00000140
+hasnt 117A 'EDIT'
+# no byte is picked out: nothing on the screen is in the cursor's colours
+colours 117B 1B 1F
+# a row at a time, though the page had room to move a cursor in
+hexview 117C 00000010 00000150
+row 117C 1 '^  00000010  10 11 12 13 14 15 16 17-18 19 1A 1B 1C 1D 1E 1F   '
+hexview 117D 00000020 00000160
+# Left and Right move nothing
+hexview 117E 00000020 00000160
+# a page is 20 rows on, with the last row shown first
+hexview 117F 00000160 000002A0
+hexview 117G 000002A0 000003E0
+# the last page ends with the file's last row, and nothing goes past it
+hexview 117H 000002B0 000003F0
+row 117H 21 '^  000003F0  F0 F1 F2 F3 F4 F5 F6 F7-F8 F9 FA FB FC FD FE FF   '
+hexview 117I 000002B0 000003F0
+hexview 117J 00000170 000002B0
+hexview 117K 00000000 00000140
+hexview 117L 00000000 00000140
+hexview 117M 000002B0 000003F0
+# an offset's row comes to the top, or into the last page
+hexview 117N 000001F0 00000330
+hexview 117O 000002B0 000003F0
+hexview 117P 000002B0 000003F0
+hexview 117Q 000002B0 000003F0
+has 117Q 'Go to offset   Text   ESC leave'
+# to text and back: the place is kept, and nothing edits
+has 117R 'View: C:\Z\ZC\HV\BIN.DAT'
+hexview 117S 000002B0 000003F0
+hexview 117T 000002B0 000003F0
+hasnt 117T 'EDIT'
+colours 117U 1B 1F
+check "step 117: the file is as it was" cmp -s c/Z/ZC/HV/BIN.DAT vb.orig
+# the hex editor has its cursor as before: a byte, and the page after it
+has 117V 'at 00000011 of 00000400  EDIT'
+row 117V 1 '^  00000000  00 01'
+colours 117W 1B 1F 70
+colour 117W 2 15 70
+colour 117W 2 16 70
+colour 117W 2 63 70
+colour 117W 1 15 1F
+has 117X 'at 000003FF of 00000400  EDIT'
+# an empty file: text, and in hex its one row with no bytes
+has 117Y 'View: C:\Z\ZC\HV\EMPTY.DAT'
+has 117Z 'at 00000000 of 00000000'
+row 117Z 1 '^  00000000 *$'
+row 117Z 2 '^$'
+has 117AA 'at 00000000 of 00000000'
+row 117AA 1 '^  00000000 *$'
+# a file shorter than the page: nothing to move to
+has 117AB 'at 00000000 of 00000014'
+row 117AB 1 '^  00000000  01 6E 69 6E 65 74 65 65-6E 20 6D 6F 72 65 20 62   \.nineteen more b$'
+row 117AB 2 '^  00000010  79 74 65 73 {39}ytes$'
+row 117AB 3 '^$'
+has 117AC 'at 00000000 of 00000014'
+row 117AC 2 '^  00000010  79 74 65 73 '
+has 117AD 'at 00000000 of 00000014'
+check "step 117: the short file is as it was" cmp -s c/Z/ZC/HV/SHORT.DAT hvshort.orig
+
 # The command rows written once each
 rc 116 0
 rows() {
@@ -2386,14 +2494,6 @@ has 116E 'ENTER tree   SPACE tag   F3 view  F4 edit  F5 read again   F1 help'
 
 # The text editor past column 65,535
 rc 115 0
-row() {
-    if screen "$1" | sed -n "$(($2 + 1))p" | grep -Eq -e "$3"; then
-        ok
-    else
-        not_ok "screen $1: row $2 is not $3"
-        screen "$1" | sed 's/^/    | /'
-    fi
-}
 # the end of the first line, with its last characters in view
 has 115A 'Line 1  Col 65,545'
 row 115A 1 '^ {56}0123456789ABCDEF$'
