@@ -111,6 +111,9 @@ void scr_menu(int row, const char *s)
 {
     int col = 0, a = A_LABEL;
 
+#ifdef FAULTS
+    fault_note(F_MENU);
+#endif
     /* each cell once: the text, then blanks to the end of the row */
     for (; *s && col < 80; s++) {
         if (*s == '~')
