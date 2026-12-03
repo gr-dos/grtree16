@@ -47,6 +47,10 @@ char *fmt_attr(unsigned attr, char *buf);
  * allowed.  Returns 1 and stores it, or 0. */
 int parse_hex(const char *s, unsigned long *v);
 
+/* A decimal number of 1 to 5 digits, no greater than max.  Returns 1
+ * and stores it, or 0. */
+int parse_num(const char *s, unsigned max, unsigned *v);
+
 /*
  * An attribute change such as "+R -A" or "+rh-s": a sign, then one or
  * more of R, H, S and A, repeated; blanks are ignored.  Returns 1 and

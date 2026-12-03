@@ -322,7 +322,6 @@ static void redraw(void)
 
 static const char *const help_text[] = {
     "GR-Tree " VERSION " - keys",
-    "",
     "Tree                                  File window",
     "  Up Down PgUp PgDn Home End  move      Up Down PgUp PgDn Home End  move",
     "  Right or +   open the branch          Space    tag or untag, go down",
@@ -346,12 +345,13 @@ static const char *const help_text[] = {
     "variables GRTREE_VIEW and GRTREE_EDIT, or as V and E do if not set."
 };
 
-/* The keys, and what DOS had to give for the file list and the buffer:
- * with little memory free the list is shorter and the buffer 4 KB. */
+/* The keys, and what DOS had to give for the file list, the buffer
+ * and the cache: with little memory free the list is shorter, the
+ * buffer 4 KB and the cache smaller, or not there. */
 static void help(void)
 {
     char line[78], num[14];
-    unsigned i;
+    unsigned i, dirs, used, size;
 
     scr_clear();
     for (i = 0; i < sizeof help_text / sizeof help_text[0]; i++)
@@ -361,6 +361,20 @@ static void help(void)
     strcat(line, " files; the copy buffer is ");
     strcat(line, fmt_num(iosize >> 10, num));
     strcat(line, " KB.");
+    scr_put(22, 2, A_NORMAL, line, 0);
+    cache_stat(&dirs, &used, &size);
+    if (size) {
+        strcpy(line, "Cache: ");
+        strcat(line, fmt_num(dirs, num));
+        strcat(line, dirs == 1 ? " directory in " : " directories in ");
+        strcat(line, fmt_num(used, num));
+        strcat(line, " of ");
+        strcat(line, fmt_num(size, num));
+        strcat(line, " bytes.");
+    } else {
+        strcpy(line, cache_kb ? "Cache: none, as there is no memory to spare."
+                              : "Cache: off.");
+    }
     scr_put(23, 2, A_NORMAL, line, 0);
     scr_put(24, 2, A_NORMAL, "Press any key", 0);
     key_get();
@@ -518,9 +532,9 @@ static void view(int edit)
         return;
     files_name(fcur, name);
     path_join(path, curpath, name);
-    view_file(path, edit);
-    /* an edit changes the file's time */
-    if (edit) {
+    /* a save changes the file's time */
+    if (view_file(path, edit)) {
+        cache_drop(curpath, 0);
         files_refresh(name);
         files_seek(name);
     }
@@ -598,6 +612,7 @@ static void tree_key(int k)
         dirty |= D_TREE;
         break;
     case K_F5:
+        cache_drop(curpath, 1);
         tree_reread(tcur);
         dos_label(drive, label);
         cur_changed();
@@ -715,6 +730,7 @@ static void file_key(int k)
             view(1);
         break;
     case K_F5:
+        cache_drop(curpath, 0);
         cur_changed();
         need_files();
         break;
@@ -734,6 +750,9 @@ static void usage(FILE *fp)
         "Starts in DIRECTORY, or in the current directory. F1 lists the keys.\n"
         "\n"
         "  -m, --mono       monochrome display on a colour adapter\n"
+        "      --cache=KB   memory for the directories read, to show them\n"
+        "                   again without the disk: 0 (none) to 63; 16 if\n"
+        "                   not given, or what GRTREE_CACHE is set to\n"
         "      --keys=FILE  read the keystrokes from FILE, then quit\n"
         "  -h, --help       display this help and exit\n"
         "      --version    output version information and exit\n", fp);
@@ -752,8 +771,8 @@ static int bad_arg(const char *what, const char *arg)
 int main(int argc, char **argv)
 {
     char start[PATHMAX];
-    const char *dir = 0, *keys = 0;
-    int mono = 0, i, k;
+    const char *dir = 0, *keys = 0, *cache;
+    int mono = 0, sized = 0, i, k;
 
     for (i = 1; i < argc; i++) {
         const char *a = argv[i];
@@ -769,6 +788,10 @@ int main(int argc, char **argv)
             mono = 1;
         } else if (strncmp(a, "--keys=", 7) == 0 && a[7]) {
             keys = a + 7;
+        } else if (strncmp(a, "--cache=", 8) == 0) {
+            if (!parse_num(a + 8, CACHE_MAX, &cache_kb))
+                return bad_arg("bad cache size", a + 8);
+            sized = 1;
         } else if (a[0] == '-') {
             return bad_arg("unrecognized option", a);
         } else if (dir) {
@@ -777,6 +800,11 @@ int main(int argc, char **argv)
             dir = a;
         }
     }
+
+    /* the variable is looked at only when no option gives the size */
+    cache = sized ? (const char *)0 : getenv("GRTREE_CACHE");
+    if (cache && !parse_num(cache, CACHE_MAX, &cache_kb))
+        return bad_arg("bad cache size in GRTREE_CACHE:", cache);
 
     dos_init();
     home_drive = dos_getdrive();

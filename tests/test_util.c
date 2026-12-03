@@ -100,6 +100,27 @@ static void test_parse_hex(void)
     OK(!parse_hex("0x10", &v));
 }
 
+static void test_parse_num(void)
+{
+    unsigned v = 7;
+
+    OK(parse_num("0", 63, &v) && v == 0);
+    OK(parse_num("16", 63, &v) && v == 16);
+    OK(parse_num("63", 63, &v) && v == 63);
+    OK(parse_num("016", 63, &v) && v == 16);
+    v = 7;
+    OK(!parse_num("64", 63, &v) && v == 7);
+    OK(!parse_num("", 63, &v));
+    OK(!parse_num(" 1", 63, &v));
+    OK(!parse_num("1 ", 63, &v));
+    OK(!parse_num("-1", 63, &v));
+    OK(!parse_num("1k", 63, &v));
+    OK(!parse_num("65552", 63, &v));
+    OK(!parse_num("000016", 63, &v));
+    OK(parse_num("65535", 65535u, &v) && v == 65535u);
+    OK(!parse_num("65536", 65535u, &v));
+}
+
 static void test_parse_attr(void)
 {
     unsigned set = 99, clear = 99;
@@ -165,6 +186,7 @@ int main(void)
     test_wild();
     test_formats();
     test_parse_hex();
+    test_parse_num();
     test_parse_attr();
     test_valid_name();
     test_device_name();

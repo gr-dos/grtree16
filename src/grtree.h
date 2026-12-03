@@ -2,14 +2,16 @@
  * grtree.h - GR-Tree, a file manager for 16-bit MS-DOS.
  *
  * What the modules share.  The program is small model: the tree and
- * all other state are in DGROUP, and the file list and the I/O buffer
- * are two blocks taken from DOS (files.c), which are given back while
- * another program runs.
+ * all other state are in DGROUP, and the file list, the I/O buffer
+ * (files.c) and the cache of directory listings (cache.c) are three
+ * blocks taken from DOS, which are given back while another program
+ * runs.
  */
 
 #ifndef GRTREE_H
 #define GRTREE_H
 
+#include <dos.h>
 #include "util.h"
 
 typedef unsigned char uchar;
@@ -131,12 +133,21 @@ int  is_device(const char *path);
 /* Whether two full paths name one file, also through SUBST, JOIN or
  * ASSIGN: 1, 0, or -1 if DOS cannot say. */
 int  same_file(const char *a, const char *b);
+/* DOS's own name for the path (128 bytes), which is the same for
+ * every name a directory has: 1; 0 on DOS 2, which has none, with the
+ * path as it is; -1 if DOS cannot say. */
+int  dos_canon(const char *path, char *out);
+/* Whether the drive is a fixed disk of this machine: not one whose
+ * disk can be changed, nor a network drive. */
+int  dos_fixed(int d);
+/* Starts reading a directory, as _dos_findfirst does. */
+unsigned dos_findfirst(const char *path, unsigned attr, struct find_t *f);
 
 /* Fault injection, in the test build only (dosx.c). */
 enum {
     F_OPEN, F_CREAT, F_READ, F_SHORT, F_WRITE, F_CLOSE, F_SEEK, F_RENAME,
     F_UNLINK, F_GETTIME, F_SETTIME, F_GETATTR, F_SETATTR, F_ALLOC,
-    F_LOOKUP, F_MISS, F_OLDDOS, F_COUNT
+    F_LOOKUP, F_MISS, F_OLDDOS, F_FIND, F_COUNT
 };
 /* Arms "name [nth [count]]"; -1 if there is no fault of that name. */
 int  fault_arm(const char *spec);
@@ -219,6 +230,29 @@ void files_refresh(const char *name);
 void files_seek(const char *name);
 void files_tag(unsigned i, int on);
 
+/* ---- cache.c: the listings of the directories shown last ---- */
+
+extern unsigned cache_kb;               /* the most memory it takes */
+#define CACHE_MAX 63                    /* KB: one segment */
+
+/* Takes the cache's memory from DOS, if there is any to spare. */
+void cache_alloc(void);
+void cache_free(void);
+/* The listings kept, the bytes they take and the bytes there are. */
+void cache_stat(unsigned *dirs, unsigned *used, unsigned *size);
+/* The most entries a listing of the directory, a full path, may have
+ * to be kept; 0 if none is kept for it. */
+unsigned cache_limit(const char *dir);
+/* The directory's entries, files and subdirectories, if they are
+ * kept, and the sort order they are in; they stay where they are until
+ * the next cache_put or cache_drop. */
+struct fent __far *cache_find(const char *dir, unsigned *count, int *order);
+void cache_put(const char *dir, const struct fent __far *list, unsigned count,
+               int order);
+/* The directory has changed on the disk: forgets its listing, and
+ * with `below` those of the directories under it. */
+void cache_drop(const char *dir, int below);
+
 /* ---- ops.c: the commands that change the disk ---- */
 
 void op_copy(int tagged, int move);
@@ -235,7 +269,8 @@ int  op_tool(const char *var);
 
 /* ---- view.c: the text viewer and the hex viewer and editor ---- */
 
-void view_file(const char *path, int edit);
+/* Returns whether the file was written to. */
+int  view_file(const char *path, int edit);
 
 /* ---- main.c ---- */
 
