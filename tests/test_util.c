@@ -165,6 +165,25 @@ static void test_path(void)
     STR(b, "C:\\...\\CCCCCCCC\\DDDDDDDD\\EEEEEEEE\\FFFFFFFF\\GGGGGGGG");
 }
 
+static void test_is_binary(void)
+{
+    int c;
+
+    /* what text has: printable ASCII, the characters above it, and the
+     * controls text files use */
+    for (c = 0x20; c < 0x7f; c++)
+        OK(!is_binary(c));
+    for (c = 0x80; c <= 0xff; c++)
+        OK(!is_binary(c));
+    OK(!is_binary('\b') && !is_binary('\t') && !is_binary('\n'));
+    OK(!is_binary('\f') && !is_binary('\r'));
+    OK(!is_binary(0x1a) && !is_binary(0x1b));
+    /* and what it has not */
+    OK(is_binary(0) && is_binary(1) && is_binary(7) && is_binary(11));
+    OK(is_binary(14) && is_binary(0x19) && is_binary(0x1c) && is_binary(0x1f));
+    OK(is_binary(0x7f));
+}
+
 static void test_parse_hex(void)
 {
     unsigned long v = 99;
@@ -269,6 +288,7 @@ int main(void)
     test_formats();
     test_clock();
     test_path();
+    test_is_binary();
     test_parse_hex();
     test_parse_num();
     test_parse_attr();

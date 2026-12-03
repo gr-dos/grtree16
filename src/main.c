@@ -477,7 +477,7 @@ static const char *const help_text[] = {
     "  M  make a directory                   C  copy       M  move",
     "  D  remove it (when empty)             D  delete     R  rename",
     "  R  rename it                          A  attributes (+R -A ...)",
-    "  F5 read the branch again              V  view text  E  edit in hex",
+    "  F5 read the branch again              V  view       E  edit in hex",
     "                                        W  tag by wildcard",
     "Both",
     "  F  which files to show (*.TXT)        Ctrl with A C D M works on every",
@@ -487,7 +487,7 @@ static const char *const help_text[] = {
     "  X  run a program or DOS command",
     "  Q  quit                             Tags last until the directory",
     "                                      is left or read again.",
-    "Viewer: H hex, T text, E edit, G or F5 go to an offset, F2 save.",
+    "V shows text as text, other files in hex: H hex, T text, G go to offset.",
     "F3 and F4 view and edit with the programs named by the environment",
     "variables GRTREE_VIEW and GRTREE_EDIT, or as V and E do if not set."
 };

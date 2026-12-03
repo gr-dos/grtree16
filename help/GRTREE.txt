@@ -32,7 +32,7 @@ Keys in the file window
   Space, T, U  Tag or untag a file.  W  Tags by wildcard.
   C  Copies.   M  Moves.   D  Deletes.   R  Renames.
   A  Changes attributes, for example +R or -A +H.
-  V  Views the file as text.         E  Edits the file in hex.
+  V  Views the file.                 E  Edits the file in hex.
   Ctrl with C, M, D or A does the same to every tagged file.
   Ctrl+T tags every file, Ctrl+U untags them, Ctrl+W untags by
   wildcard.
@@ -61,6 +61,10 @@ Notes
   fails the old file is put back, or GRTREE says under which
   temporary name it is. A file is not copied onto itself, also under
   another name (SUBST), nor to a device such as NUL or PRN.
+
+  V shows a text file as text and any other file in hex, which it
+  tells by the file's first bytes; H and T change between the two,
+  and nothing can be changed there. E opens the hex editor.
 
   The hex editor overwrites bytes and never changes a file's length.
   Tab moves between the hex and text columns, G or F5 goes to an

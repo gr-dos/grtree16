@@ -132,7 +132,7 @@ Letters work in either case. `F1` shows this list in the program.
 | `D` | delete the file |
 | `R` | rename the file |
 | `A` | change attributes: `+R`, `-A +H`, ... |
-| `V` | view the file as text |
+| `V` | view the file: text as text, any other file in hex |
 | `E` | edit the file in hex |
 | `F3`, `F4` | view, edit with an external program if one is set (below) |
 | `F5` | read the directory again |
@@ -250,8 +250,20 @@ when it is read from the disk.
 
 ### Viewing and hex editing
 
-`V` shows a file as text: lines wrap at 80 columns, tabs go to every
-eighth column. `H` changes to hex and `T` back.
+`V` shows a text file as text: lines wrap at 80 columns, tabs go to
+every eighth column. A binary file it shows in hex, with offsets, the
+bytes and their characters, as the hex editor does. `H` changes to hex
+and `T` to text, whichever the file was taken for.
+
+- A file is binary if one of its first 1,024 bytes is a control
+  character that text does not have: anything below 20h but backspace,
+  tab, line feed, form feed, carriage return, the end-of-file mark
+  (1Ah) and escape, or 7Fh. Its name does not matter. An empty file is
+  text, and so is one whose first binary byte comes later: press `H`.
+- Nothing can be changed in a file opened with `V`. The hex display
+  there has the editor's keys for moving and `G` to go to an offset,
+  and none for editing or saving; the file is only ever opened for
+  reading.
 
 `E` opens the hex editor. Type hex digits to overwrite bytes; Tab moves
 to the text column, where what you type overwrites bytes as characters.
@@ -477,6 +489,14 @@ byte-identical `grtree.exe`, which CI checks.
   the cursor as it moves, and the directory in the tree; and the
   totals after a copy beside, and one onto, a file the filespec does
   not show.
+- **Viewing binary files** (unit tests and `tests/run.sh`): which
+  bytes text has; `V` on a file of every byte value, which opens in
+  hex with no editing: the keys that edit do nothing, the display
+  moves, goes to an offset and changes to text and back, and the file
+  is byte for byte what it was; `V` on text with an escape, an
+  end-of-file mark and line-drawing characters, and on an empty file,
+  which open as text; and `H` from a text file, where `E` does not
+  edit either.
 - **Little memory** (also `tests/run.sh`): `build/hog.exe`
   (`tests/hog.c`) takes all of DOS's memory but what `grtree.exe`
   needs to load and a given amount more, then runs it. Covered: too

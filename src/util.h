@@ -69,6 +69,13 @@ char *fmt_name(const char *name, unsigned attr, char *buf);
  * with a K after them (14 bytes).  Returns buf. */
 char *fmt_size(unsigned long v, unsigned width, char *buf);
 
+/* Whether a byte with this value is not found in text: a control
+ * character other than backspace, tab, line feed, form feed, carriage
+ * return, the end-of-file mark (1Ah) and escape, which ANSI sequences
+ * begin with.  Characters from 80h up are text: accented letters and
+ * line-drawing characters. */
+int is_binary(int c);
+
 /* A hexadecimal number of 1 to 8 digits, with blanks around it
  * allowed.  Returns 1 and stores it, or 0. */
 int parse_hex(const char *s, unsigned long *v);
