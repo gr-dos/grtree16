@@ -709,6 +709,14 @@ EOS
 keys 95 <<'EOS'
 {ENTER}{SNAP C:\S95A.TXT}{WAIT 6}{SNAP C:\S95B.TXT}
 EOS
+# --- a clock that has stopped is asked the time twice a second, not at
+# every look for a key: the calls are counted over four seconds, and
+# over 500 looks made at once
+keys 111 <<'EOS'
+{FAULT clock 1 60000}{WAIT 2}{SNAP C:\S111A.TXT}
+{CALLS clock C:\N111A.TXT}{WAIT 4}{CALLS clock C:\N111B.TXT}
+{IDLE 500}{CALLS clock C:\N111C.TXT}{SNAP C:\S111B.TXT}
+EOS
 keys 97 <<'EOS'
 {ENTER}{SNAP C:\S97A.TXT}tt{SNAP C:\S97B.TXT}
 {ENTER}{SNAP C:\S97C.TXT}
@@ -1023,6 +1031,8 @@ grtreef --keys=K107.TXT C:\Z\ZC\EH
 call rc 107
 grtree --keys=K96.TXT C:\Z\ZC\P\AAAAAAAA\BBBBBBBB\CCCCCCCC\DDDDDDDD\EEEEEEEE\FFFFFFFF
 call rc 96
+grtreef --keys=K111.TXT C:\T
+call rc 111
 time 11:59:56
 grtree --keys=K94.TXT C:\T
 call rc 94
@@ -2194,6 +2204,17 @@ header 94B "^ Path: C:\\\\T {48}$today 12:00:0[0-9] pm ?\$"
 # not on the help screen, and back with the header
 hasnt 94C "$today"
 header 94D "^ Path: C:\\\\T {48}$today 12:00:0[0-9] pm ?\$"
+# the stopped clock is shown, and DOS is not asked at every look
+rc 111 0
+header 111A "^ Path: C:\\\\T {48}01-01-80 12:00:00 am ?\$"
+header 111B "^ Path: C:\\\\T {48}01-01-80 12:00:00 am ?\$"
+calls() {
+    tr -d ',\r' < "c/N111$1.TXT" 2>/dev/null
+}
+check "step 111: a stopped clock is asked about twice a second (4 to 14 times in 4 seconds)" sh -c '
+    n=$(($2 - $1)); [ "$n" -ge 4 ] && [ "$n" -le 14 ]' sh "$(calls A)" "$(calls B)"
+check "step 111: and not at each of 500 looks made at once (3 times at most)" sh -c '
+    n=$(($2 - $1)); [ "$n" -ge 0 ] && [ "$n" -le 3 ]' sh "$(calls B)" "$(calls C)"
 rc 95 0
 has 95A 'FILE      Attrib  Copy'
 header 95A "^ Path: C:\\\\T {48}$today 11:59:5[4-9] pm ?\$"
