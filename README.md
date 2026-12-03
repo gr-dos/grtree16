@@ -659,7 +659,12 @@ byte-identical `grtree.exe`, which CI checks.
   `docs/HARDWARE.md` step 2a.
 - **The command rows** (`tests/run.sh`): in the tree and in the file
   window, the rows with no modifier, with Ctrl, with Alt and with both
-  held, and after each is let go; a key pressed with Ctrl held; a
+  held, and after each is let go; a key pressed with Ctrl held;
+  Ctrl+`T` and Ctrl+`U` with Ctrl held, which tag and untag every
+  matching file, with and without a filespec, while the Ctrl rows
+  stay and until Ctrl is let go, the tagged count and the marks
+  counted each time; the same keys without the script saying Ctrl is
+  held; a
   prompt and the viewer opened with a modifier held, whose rows are
   not drawn over, and the rows after each has gone. The script's
   `{MOD name}` stands for the keys, so the BIOS's own flags are read
