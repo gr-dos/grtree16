@@ -195,3 +195,31 @@ int valid_name(const char *s)
             return 0;
     return 1;
 }
+
+int device_name(const char *s)
+{
+    static const char *const names[] = {
+        "CON", "PRN", "AUX", "NUL", "CLOCK$", "COM", "LPT"
+    };
+    char base[9];
+    unsigned n = 0, i;
+
+    while (*s && *s != '.' && *s != ':') {
+        if (n == 8)
+            return 0;
+        base[n++] = (char)ch_up(*s++);
+    }
+    /* DOS takes no notice of blanks at the end of the name */
+    while (n && base[n - 1] == ' ')
+        n--;
+    base[n] = 0;
+    for (i = 0; i < sizeof names / sizeof names[0]; i++) {
+        unsigned l = strlen(names[i]);
+
+        if (strncmp(base, names[i], l) != 0)
+            continue;
+        if (i < 5 ? n == l : n == l + 1 && base[l] >= '1' && base[l] <= '9')
+            return 1;
+    }
+    return 0;
+}

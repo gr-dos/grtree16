@@ -23,6 +23,14 @@
 #define VERSION "unknown"
 #endif
 
+/* The test build (dosx.c) says what it is, so it is not taken for a
+ * release. */
+#ifdef FAULTS
+#define BUILD VERSION " with fault injection"
+#else
+#define BUILD VERSION
+#endif
+
 #define LW        57        /* width of the left panel, columns 1 to 57 */
 #define RCOL      59        /* the right panel, 20 columns */
 #define TREE_ROWS 11        /* rows 2 to 12 */
@@ -335,17 +343,26 @@ static const char *const help_text[] = {
     "                                      is left or read again.",
     "Viewer: H hex, T text, E edit, G or F5 go to an offset, F2 save.",
     "F3 and F4 view and edit with the programs named by the environment",
-    "variables GRTREE_VIEW and GRTREE_EDIT, or as V and E do if not set.",
-    "Press any key"
+    "variables GRTREE_VIEW and GRTREE_EDIT, or as V and E do if not set."
 };
 
+/* The keys, and what DOS had to give for the file list and the buffer:
+ * with little memory free the list is shorter and the buffer 4 KB. */
 static void help(void)
 {
+    char line[78], num[14];
     unsigned i;
 
     scr_clear();
     for (i = 0; i < sizeof help_text / sizeof help_text[0]; i++)
-        scr_put(1 + (int)i, 2, i ? A_NORMAL : A_KEY, help_text[i], 0);
+        scr_put((int)i, 2, i ? A_NORMAL : A_KEY, help_text[i], 0);
+    strcpy(line, "Memory: the file window holds ");
+    strcat(line, fmt_num(fmax, num));
+    strcat(line, " files; the copy buffer is ");
+    strcat(line, fmt_num(iosize >> 10, num));
+    strcat(line, " KB.");
+    scr_put(23, 2, A_NORMAL, line, 0);
+    scr_put(24, 2, A_NORMAL, "Press any key", 0);
     key_get();
     dirty = D_ALL;
 }
@@ -746,7 +763,7 @@ int main(int argc, char **argv)
             usage(stdout);
             return 0;
         } else if (strcmp(a, "--version") == 0) {
-            fputs("grtree (dos-grtree16) " VERSION "\n", stdout);
+            fputs("grtree (dos-grtree16) " BUILD "\n", stdout);
             return 0;
         } else if (strcmp(a, "--mono") == 0 || strcmp(a, "-m") == 0) {
             mono = 1;
@@ -770,6 +787,23 @@ int main(int argc, char **argv)
         return bad_arg("not a directory:", dir ? dir : home_dir);
     if (keys && key_script(keys) < 0)
         return bad_arg("cannot open", keys);
+#ifdef FAULTS
+    {
+        const char *f = getenv("GRTREE_FAULT");
+        unsigned before = dos_maxavail();
+
+        if (f && fault_arm(f) < 0)
+            return bad_arg("unknown fault", f);
+        if (!mem_alloc()) {
+            /* a block taken before the failure must have been freed */
+            fputs(dos_maxavail() == before ? "memory released\n"
+                                           : "memory NOT released\n", stdout);
+            fputs("grtree: not enough memory\n", stderr);
+            return 1;
+        }
+        mem_release();
+    }
+#endif
     if (!mem_alloc()) {
         fputs("grtree: not enough memory\n", stderr);
         return 1;

@@ -4,10 +4,10 @@
  *
  * Nothing is destroyed without a question: deleting asks first, and
  * again for a read-only file; copying or moving onto an existing file
- * asks whether to replace it, and never replaces a read-only one.  A
- * copy that fails part way removes what it wrote.  A DOS error ends
- * the one file's operation with a message, and a tagged run asks
- * whether to go on with the rest.
+ * asks whether to replace it, never replaces a read-only one, and keeps
+ * the existing file until its replacement is complete ("copy and move"
+ * below).  A DOS error ends the one file's operation with a message,
+ * and a tagged run asks whether to go on with the rest.
  */
 
 #include <dos.h>
@@ -91,75 +91,181 @@ static int resolve(const char *in, char *out)
 
 /* ------------------------------------------------------------------
  * copy and move
+ *
+ * A file that is already at the destination is not touched until the
+ * one to replace it is whole.  A copy is written to a temporary file
+ * in the destination directory (~GRTnnn.$$$), with the source's time
+ * and attributes, and its length is checked once it is closed.  Only
+ * then is the existing file renamed aside, to another ~GRTnnn.$$$, and
+ * the new one renamed into place; a move deletes its source after
+ * that, and the file set aside goes last.  If a step fails, the ones
+ * before it are undone: the new file is removed and the old one
+ * renamed back.  A file that cannot be removed or renamed back stays
+ * on the disk under its ~GRTnnn.$$$ name, and the user is told which.
+ * (GR-DOS's MOVE.EXE sets a replaced file aside in the same way.)
  */
 
-/* Copies the data, time and attributes.  On failure nothing of the
- * destination is left. */
-static int copy_data(const char *src, const char *dst)
-{
-    int in, out, e;
-    unsigned n, w, date, time, a;
+/* A removal or a rename back failed, so the directory holds a file
+ * the list does not show. */
+static int stale;
 
-    if (_dos_open(src, 0, &in))
-        return -1;
-    if (_dos_creat(dst, _A_NORMAL, &out)) {
-        e = errno;
-        _dos_close(in);
-        errno = e;
+/* The reason for a failure, taken before the steps that undo it make
+ * DOS calls of their own. */
+static void reason(const char *stage)
+{
+    if (!why)
+        why = crit_error || !stage ? dos_error() : stage;
+}
+
+/* An unused name ~GRTnnn.$$$ in the directory of the path. */
+static int scratch_name(const char *path, char *out)
+{
+    char *name;
+    unsigned i;
+
+    strcpy(out, path);
+    name = strrchr(out, '\\') + 1;
+    strcpy(name, "~GRT000.$$$");
+    for (i = 0; i < 1000; i++) {
+        name[4] = (char)('0' + i / 100);
+        name[5] = (char)('0' + i / 10 % 10);
+        name[6] = (char)('0' + i % 10);
+        if (!exists(out))
+            return 0;
+    }
+    why = "No name is free for a temporary file";
+    return -1;
+}
+
+/* Removes a file this command made. */
+static void discard(const char *path)
+{
+    x_setattr(path, 0);
+    if (x_unlink(path) && exists(path)) {
+        stale = 1;
+        notify("This file could not be removed and is left on the disk:", path);
+    }
+}
+
+/* Renames the file that was set aside back to its name. */
+static void restore(const char *aside, const char *dst)
+{
+    if (aside[0] && x_rename(aside, dst)) {
+        stale = 1;
+        notify("The existing file could not be put back. It is kept as:", aside);
+    }
+}
+
+/* Copies src to the new file tmp, with its time and attributes, and
+ * checks that the copy, closed, is the source's length.  On failure
+ * tmp is removed. */
+static int copy_data(const char *src, const char *tmp)
+{
+    int in = -1, out = -1, made = 0;
+    unsigned n, date, time, a;
+    long size, total = 0;
+
+    if (x_open(src, 0, &in)) {
+        reason("The source cannot be opened");
         return -1;
     }
+    if ((size = dos_size(in)) < 0) {
+        reason("The source cannot be read");
+        goto fail;
+    }
+    if (x_creat(tmp, &out)) {
+        out = -1;
+        reason((const char *)0);
+        goto fail;
+    }
+    made = 1;
     for (;;) {
-        if (_dos_read(in, iobuf, iosize, &n))
-            goto fail;
-        if (n == 0)
-            break;
-        if (_dos_write(out, iobuf, n, &w))
-            goto fail;
-        if (w != n) {
-            errno = ENOSPC;
+        if (x_read(in, iobuf, iosize, &n)) {
+            reason("The source cannot be read");
             goto fail;
         }
+        if (n == 0)
+            break;
+        if (x_write(out, iobuf, n)) {
+            reason((const char *)0);
+            goto fail;
+        }
+        total += n;
+    }
+    if (total != size) {
+        why = "The source could not be read to its end";
+        goto fail;
     }
     /* the time last: it has to follow every write to stay */
-    if (_dos_getftime(in, &date, &time) == 0)
-        _dos_setftime(out, date, time);
-    _dos_close(in);
-    if (_dos_close(out)) {
-        e = errno;
-        unlink(dst);
-        errno = e;
-        return -1;
+    if (x_getftime(in, &date, &time) || x_setftime(out, date, time)) {
+        reason("The date and time cannot be copied");
+        goto fail;
     }
-    if (_dos_getfileattr(src, &a) == 0)
-        _dos_setfileattr(dst, a & (_A_RDONLY | _A_HIDDEN | _A_SYSTEM | _A_ARCH));
+    n = (unsigned)x_close(out);
+    out = -1;
+    if (n) {
+        reason("The copy cannot be completed");
+        goto fail;
+    }
+    _dos_close(in);
+    in = -1;
+    if (x_getattr(src, &a) ||
+        x_setattr(tmp, a & (_A_RDONLY | _A_HIDDEN | _A_SYSTEM | _A_ARCH))) {
+        reason("The attributes cannot be copied");
+        goto fail;
+    }
+    /* what the directory says of the copy now, not what was written */
+    if (x_open(tmp, 0, &out)) {
+        out = -1;
+        reason("The copy cannot be checked");
+        goto fail;
+    }
+    size = dos_size(out);
+    _dos_close(out);
+    out = -1;
+    if (size != total) {
+        if (size < 0)
+            reason("The copy cannot be checked");
+        else
+            why = "The copy is not the length of the source";
+        goto fail;
+    }
     return 0;
 
 fail:
-    e = errno;
-    _dos_close(in);
-    _dos_close(out);
-    unlink(dst);
-    errno = e;
+    if (in >= 0)
+        _dos_close(in);
+    if (out >= 0)
+        _dos_close(out);
+    if (made)
+        discard(tmp);
     return -1;
 }
 
 static int del_file(const char *path, unsigned a)
 {
-    if ((a & _A_RDONLY) && _dos_setfileattr(path, a & (_A_HIDDEN | _A_SYSTEM | _A_ARCH)))
+    if ((a & _A_RDONLY) && x_setattr(path, a & (_A_HIDDEN | _A_SYSTEM | _A_ARCH)))
         return -1;
-    return unlink(path);
+    return x_unlink(path);
 }
 
 /* Copies or moves one file.  0 done, 1 left alone, -1 failed, -2 the
  * user stopped the command. */
 static int transfer(const char *src, const char *dst, int move, int *all)
 {
-    unsigned a;
-    int there, k;
+    char tmp[PATHMAX + 16], aside[PATHMAX + 16];
+    unsigned a, sa = 0;
+    int there, k, renames;
 
     why = 0;
-    if (stricmp(src, dst) == 0) {
-        why = "Source and destination are the same file";
+    k = same_file(src, dst);
+    if (k) {
+        why = k > 0 ? "Source and destination are the same file"
+                    : "DOS cannot tell whether that is the source itself";
+        return -1;
+    }
+    if (device_name(strrchr(dst, '\\') + 1) || is_device(dst)) {
+        why = "The destination is a DOS device, not a file";
         return -1;
     }
     there = _dos_getfileattr(dst, &a) == 0;
@@ -184,18 +290,46 @@ static int transfer(const char *src, const char *dst, int move, int *all)
         }
     }
     progress(move ? "Moving" : "Copying", src);
-    if (move && ch_up(src[0]) == ch_up(dst[0])) {
-        if (there && unlink(dst))
-            return -1;
-        return rename(src, dst) ? -1 : 0;
-    }
-    if (copy_data(src, dst))
+    if (move && x_getattr(src, &sa)) {
+        reason("The source cannot be read");
         return -1;
-    if (move) {
-        if (_dos_getfileattr(src, &a))
-            a = 0;
-        if (del_file(src, a))
-            return -1;
+    }
+    /* on one drive a move is a rename; anything else is a copy first */
+    renames = move && ch_up(src[0]) == ch_up(dst[0]);
+    if (!renames && (scratch_name(dst, tmp) || copy_data(src, tmp)))
+        return -1;
+    aside[0] = 0;
+    if (there && (scratch_name(dst, aside) || x_rename(dst, aside))) {
+        reason("The existing file cannot be set aside");
+        aside[0] = 0;
+        if (!renames)
+            discard(tmp);
+        return -1;
+    }
+    if (x_rename(renames ? src : tmp, dst)) {
+        reason((const char *)0);
+        restore(aside, dst);
+        if (!renames)
+            discard(tmp);
+        return -1;
+    }
+    if (move && !renames && del_file(src, sa)) {
+        /* the source stays, so the copy goes and the old file returns */
+        reason("The source cannot be deleted");
+        x_setattr(src, sa & (_A_RDONLY | _A_HIDDEN | _A_SYSTEM | _A_ARCH));
+        discard(dst);
+        if (!exists(dst))
+            restore(aside, dst);
+        else if (aside[0])
+            notify("The file that was there before is kept as:", aside);
+        return -1;
+    }
+    if (aside[0]) {
+        x_setattr(aside, 0);
+        if (x_unlink(aside)) {
+            stale = 1;
+            notify("Done, but the file that was replaced is left as:", aside);
+        }
     }
     return 0;
 }
@@ -205,7 +339,7 @@ void op_copy(int tagged, int move)
     char in[INPUTMAX + 1], dest[PATHMAX], prompt[60];
     char src[PATHMAX + 16], dst[PATHMAX + 16], name[13], keep[13];
     const char *verb = move ? "move" : "copy";
-    int todir, all = 0, r, c;
+    int todir, all = 0, alias, r, c;
     unsigned i;
 
     if (!fcount || (tagged && !ntagged))
@@ -225,6 +359,13 @@ void op_copy(int tagged, int move)
         return;
     }
     todir = is_dir(dest);
+    stale = 0;
+    /* The destination directory may be the one shown under another
+     * name (SUBST), which in_curdir does not see: read it again then. */
+    strcpy(dst, dest);
+    if (!todir)
+        *(strrchr(dst, '\\') + (strrchr(dst, '\\') == dst + 2)) = 0;
+    alias = stricmp(dst, curpath) != 0 && same_file(dst, curpath) == 1;
     c = in[strlen(in) - 1];
     if (!todir && (tagged || c == '\\' || c == '/')) {
         notify("The destination directory does not exist", dest);
@@ -251,6 +392,8 @@ void op_copy(int tagged, int move)
             files_remove(i);
         else
             i++;
+        if (r == 0 && alias)
+            stale = 1;
         if (r == 0 && in_curdir(dst)) {
             files_refresh(strrchr(dst, '\\') + 1);
             if (!tagged && move)
@@ -260,6 +403,11 @@ void op_copy(int tagged, int move)
             break;
         if (!tagged || key_break())
             break;
+    }
+    /* a file left under a temporary name is not in the list: read it again */
+    if (stale) {
+        cur_changed();
+        files_load();
     }
     files_seek(keep);
     disk_stat();
@@ -347,9 +495,11 @@ void op_rename(void)
     why = 0;
     if (!valid_name(to))
         why = "Not a valid file name";
+    else if (device_name(to))
+        why = "That is the name of a DOS device";
     else if (exists(dst))
         why = "That name is already used";
-    if (why || rename(src, dst)) {
+    if (why || x_rename(src, dst)) {
         failed("rename", name, 0);
         return;
     }
@@ -395,7 +545,7 @@ void op_attrib(int tagged)
         a = ((flist[i].attr | set) & ~clear) &
             (_A_RDONLY | _A_HIDDEN | _A_SYSTEM | _A_ARCH);
         why = 0;
-        if (_dos_setfileattr(path, a)) {
+        if (x_setattr(path, a)) {
             if (!failed("change", name, tagged))
                 break;
         } else {
@@ -434,6 +584,8 @@ void op_mkdir(void)
     why = 0;
     if (!valid_name(name))
         why = "Not a valid directory name";
+    else if (device_name(name))
+        why = "That is the name of a DOS device";
     else if (strlen(path) > 66)
         why = "The path would be too long";
     else if (exists(path))
@@ -495,6 +647,8 @@ void op_rendir(void)
     why = 0;
     if (!valid_name(name))
         why = "Not a valid directory name";
+    else if (device_name(name))
+        why = "That is the name of a DOS device";
     else if (exists(dst))
         why = "That name is already used";
     if (!why)
@@ -516,7 +670,7 @@ void op_rendir(void)
  * The command goes to the command processor (COMSPEC /C), so it may
  * be a .COM or .EXE program, a batch file or a DOS command, with
  * arguments.  Before it runs, the file list and the buffer go back to
- * DOS, which leaves the program's code and data, about 44 KB, as all
+ * DOS, which leaves the program's code and data, about 49 KB, as all
  * that GR-Tree keeps.  The tree stays in memory, so afterwards the
  * display is as it was, with the directory's files read again.
  */

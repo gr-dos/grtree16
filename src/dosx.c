@@ -12,11 +12,82 @@
 
 #include <dos.h>
 #include <errno.h>
+#include <io.h>
 #include <signal.h>
+#include <stdio.h>
 #include <string.h>
 #include "grtree.h"
 
 int crit_error;
+
+static int dos_major;
+
+/* ------------------------------------------------------------------
+ * Fault injection, in the test build only (make build/grtreef.exe,
+ * -DFAULTS).  A fault is armed by name: its nth call from then on
+ * fails as DOS would fail it, and so do the count - 1 calls after it.
+ * tests/run.sh arms them from the keystroke script ({FAULT name nth
+ * count}) or the environment (GRTREE_FAULT), to reach the error paths
+ * no emulator disk produces.
+ */
+
+#ifdef FAULTS
+
+static const char *const fault_names[F_COUNT] = {
+    "open", "creat", "read", "short", "write", "close", "seek", "rename",
+    "unlink", "gettime", "settime", "getattr", "setattr", "alloc"
+};
+static unsigned fault_nth[F_COUNT], fault_count[F_COUNT];
+
+static unsigned number(const char **s)
+{
+    unsigned v = 0;
+
+    while (**s == ' ')
+        ++*s;
+    while (**s >= '0' && **s <= '9')
+        v = v * 10 + (unsigned)(*(*s)++ - '0');
+    return v;
+}
+
+int fault_arm(const char *spec)
+{
+    unsigned k, n;
+
+    for (k = 0; k < F_COUNT; k++) {
+        n = strlen(fault_names[k]);
+        if (strncmp(spec, fault_names[k], n) == 0 && (spec[n] == ' ' || !spec[n]))
+            break;
+    }
+    if (k == F_COUNT)
+        return -1;
+    spec += n;
+    fault_nth[k] = number(&spec);
+    fault_count[k] = number(&spec);
+    if (!fault_nth[k])
+        fault_nth[k] = 1;
+    if (!fault_count[k])
+        fault_count[k] = 1;
+    return 0;
+}
+
+static int fault(int k)
+{
+    if (!fault_nth[k] || --fault_nth[k])
+        return 0;
+    if (--fault_count[k])
+        fault_nth[k] = 1;
+    errno = EACCES;
+    return 1;
+}
+
+#define FAULT(k, fail) if (fault(k)) return fail
+
+#else
+
+#define FAULT(k, fail)
+
+#endif
 
 static int __cdecl __far on_critical(unsigned deverror, unsigned errcode,
                                      unsigned __far *devhdr)
@@ -33,7 +104,8 @@ void dos_init(void)
 
     r.x.ax = 0x3000;
     int86(0x21, &r, &r);
-    if (r.h.al >= 3)
+    dos_major = r.h.al;
+    if (dos_major >= 3)
         _harderr(on_critical);
     /* Ctrl+C and Ctrl+Break must not end the program with the display
      * and the current directory as they are. */
@@ -54,6 +126,7 @@ unsigned dos_alloc(unsigned paras)
 {
     union REGS r;
 
+    FAULT(F_ALLOC, 0);
     r.h.ah = 0x48;
     r.x.bx = paras;
     int86(0x21, &r, &r);
@@ -125,15 +198,165 @@ long dos_seek(int h, long off, int whence)
 {
     union REGS r;
 
+    FAULT(F_SEEK, -1L);
     r.h.ah = 0x42;
     r.h.al = (uchar)whence;
     r.x.bx = (unsigned)h;
     r.x.cx = (unsigned)((unsigned long)off >> 16);
     r.x.dx = (unsigned)off;
     int86(0x21, &r, &r);
-    if (r.x.cflag)
+    if (r.x.cflag) {
+        errno = EACCES;
         return -1L;
+    }
     return (long)(((unsigned long)r.x.dx << 16) | r.x.ax);
+}
+
+long dos_size(int h)
+{
+    long size = dos_seek(h, 0L, 2);
+
+    if (size < 0 || dos_seek(h, 0L, 0) < 0)
+        return -1L;
+    return size;
+}
+
+/* ------------------------------------------------------------------
+ * The file calls of the commands that change the disk and of the
+ * viewer.  Each returns 0, or -1 with errno set.
+ */
+
+int x_open(const char *path, unsigned mode, int *h)
+{
+    FAULT(F_OPEN, -1);
+    return _dos_open(path, mode, h) ? -1 : 0;
+}
+
+int x_creat(const char *path, int *h)
+{
+    FAULT(F_CREAT, -1);
+    return _dos_creat(path, _A_NORMAL, h) ? -1 : 0;
+}
+
+int x_read(int h, void __far *buf, unsigned n, unsigned *got)
+{
+    FAULT(F_READ, -1);
+#ifdef FAULTS
+    if (fault(F_SHORT))
+        n /= 2;
+#endif
+    return _dos_read(h, buf, n, got) ? -1 : 0;
+}
+
+int x_write(int h, const void __far *buf, unsigned n)
+{
+    unsigned w;
+
+    FAULT(F_WRITE, -1);
+    if (_dos_write(h, buf, n, &w))
+        return -1;
+    if (w != n) {
+        errno = ENOSPC;
+        return -1;
+    }
+    return 0;
+}
+
+int x_close(int h)
+{
+#ifdef FAULTS
+    if (fault(F_CLOSE)) {
+        _dos_close(h);
+        errno = EACCES;
+        return -1;
+    }
+#endif
+    return _dos_close(h) ? -1 : 0;
+}
+
+int x_rename(const char *from, const char *to)
+{
+    FAULT(F_RENAME, -1);
+    return rename(from, to) ? -1 : 0;
+}
+
+int x_unlink(const char *path)
+{
+    FAULT(F_UNLINK, -1);
+    return unlink(path) ? -1 : 0;
+}
+
+int x_getattr(const char *path, unsigned *a)
+{
+    FAULT(F_GETATTR, -1);
+    return _dos_getfileattr(path, a) ? -1 : 0;
+}
+
+int x_setattr(const char *path, unsigned a)
+{
+    FAULT(F_SETATTR, -1);
+    return _dos_setfileattr(path, a) ? -1 : 0;
+}
+
+int x_getftime(int h, unsigned *date, unsigned *time)
+{
+    FAULT(F_GETTIME, -1);
+    return _dos_getftime(h, date, time) ? -1 : 0;
+}
+
+int x_setftime(int h, unsigned date, unsigned time)
+{
+    FAULT(F_SETTIME, -1);
+    return _dos_setftime(h, date, time) ? -1 : 0;
+}
+
+/* ------------------------------------------------------------------
+ * devices and aliases
+ */
+
+int is_device(const char *path)
+{
+    union REGS r;
+    int h, dev;
+
+    if (_dos_open(path, 0, &h))
+        return 0;
+    r.x.ax = 0x4400;
+    r.x.bx = (unsigned)h;
+    int86(0x21, &r, &r);
+    dev = !r.x.cflag && (r.x.dx & 0x80);
+    _dos_close(h);
+    return dev;
+}
+
+/* DOS's own name for the path (INT 21h 60h, DOS 3.0 and later), which
+ * sees through SUBST, JOIN and ASSIGN.  out takes 128 bytes. */
+static int truename(const char *path, char *out)
+{
+    union REGS r;
+    struct SREGS s;
+
+    segread(&s);
+    s.es = s.ds;
+    r.h.ah = 0x60;
+    r.x.si = (unsigned)path;
+    r.x.di = (unsigned)out;
+    int86x(0x21, &r, &r, &s);
+    return r.x.cflag ? -1 : 0;
+}
+
+int same_file(const char *a, const char *b)
+{
+    static char ta[128], tb[128];
+
+    if (stricmp(a, b) == 0)
+        return 1;
+    /* DOS 2 has no SUBST, JOIN or ASSIGN: one file has one name */
+    if (dos_major < 3)
+        return 0;
+    if (truename(a, ta) || truename(b, tb))
+        return -1;
+    return stricmp(ta, tb) == 0;
 }
 
 const char *dos_error(void)

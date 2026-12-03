@@ -38,11 +38,11 @@ jobs:
       # make fetches the pinned libc16 release (scripts/fetch-libc16) and
       # the Open Watcom snapshot it names.
 
-      - name: Install DOSBox-X and the FAT tools
+      - name: Install DOSBox-X, QEMU and the FAT tools
         if: steps.version.outputs.new == 'true'
         run: |
           sudo apt-get update
-          sudo apt-get install -y dosbox-x mtools
+          sudo apt-get install -y dosbox-x mtools qemu-system-x86
 
       - name: Build and test
         if: steps.version.outputs.new == 'true'

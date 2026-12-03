@@ -28,17 +28,20 @@ errors and low memory. It has not been run yet for version 0.01.
 | 8 | `C` onto a name that exists on the floppy | the question; No leaves the file, Yes replaces it |
 | 9 | `L` `A` with the drive empty (door open) | after the drive gives up, a message in the bottom rows, no `Abort, Retry, Fail?`, and the old drive still shown |
 | 10 | Copy a file to the write-protected floppy | "The disk is write-protected", nothing written |
-| 11 | Copy files to the floppy until it is full | "The disk is full"; `DIR A:` shows no cut-short file |
+| 11 | Copy files to the floppy until it is full | "The disk is full"; `DIR A:` shows no cut-short file and no `~GRTnnn.$$$` file |
+| 11a | With the floppy nearly full, copy a large file onto a small one there and answer Yes | "The disk is full"; the small file is as it was (`COMP`), with no `~GRTnnn.$$$` file |
+| 11b | `SUBST E: C:\DOS` (or any directory), then in that directory copy a file to `E:\` under its own name, and move it there | "Source and destination are the same file" both times; the file is unchanged |
+| 11c | Copy a file to `NUL`, then to `PRN.TXT` | "The destination is a DOS device, not a file"; nothing printed |
 | 12 | `D` on a file, then on a read-only file (`ATTRIB +R`) | one question, then two; No at either keeps the file |
 | 13 | `V` on a text file larger than 64 KB; End, PgUp, Home | the last lines, then back; no long waits |
 | 14 | `E` on a copy of a file: change a byte in hex and one in text, `F2`, Esc, Esc; then `FC /B` or `COMP` against the original | exactly those two bytes differ |
 | 15 | `E`, change a byte, Esc, `N` | the file is unchanged |
-| 16 | `X` `MEM` (or `CHKDSK`) | free memory is about 44 KB, plus what the command processor run for the command takes, less than at the DOS prompt; a key returns to the same tree and file |
+| 16 | `X` `MEM` (or `CHKDSK`) | free memory is about 49 KB, plus what the command processor run for the command takes, less than at the DOS prompt; a key returns to the same tree and file |
 | 17 | `X` on a large program, for example an editor | it runs; GR-Tree returns with the directory shown again |
 | 18 | `M`, `R`, `D` in the tree on a scratch directory | made, renamed, removed; `D` on a directory with files is refused |
 | 19 | Ctrl+Break and Ctrl+`C` in the tree | nothing happens; the program does not end |
 | 20 | `Q`, `Y` | a clear screen, the DOS prompt in the directory you started from |
-| 21 | Start with little memory free (from a shell inside another program, or after loading TSRs) | it starts with a shorter file list, or says "not enough memory" and returns |
+| 21 | Start with little memory free (from a shell inside another program, or after loading TSRs) | it starts with a shorter file list, which `F1` gives, or says "not enough memory" and returns |
 | 22 | On a CGA: steps 2 to 5 | usable; note how much snow there is |
 
 ## Record

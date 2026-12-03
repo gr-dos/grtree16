@@ -6,13 +6,23 @@
  * a window of the I/O buffer.  The hex viewer reads the page it shows.
  *
  * Hex editing overwrites bytes; the file's length never changes.  A
- * change is kept as an (offset, byte) pair in a sorted table until the
- * user saves, which writes the pairs to the file, or discards, which
- * forgets them.  The table holds MAXPATCH changes; when it is full the
- * user is asked to save before making more.
+ * change is kept in a sorted table, as its offset, the new byte and
+ * the byte it replaces, until the user saves, which writes the new
+ * bytes to the file, or discards, which forgets them.  The table holds
+ * MAXPATCH changes; when it is full the user is asked to save before
+ * making more.
+ *
+ * Only bytes that were read can be changed: a page, or a part of one,
+ * that DOS could not read is shown as ?? and takes no edits.  If a
+ * save fails after some bytes were written, the bytes they replaced
+ * are written back, so that the file is as it was and the changes are
+ * still unsaved.  If that fails too, the file holds part of the
+ * changes: the display says so, and leaving the editor then is not
+ * offered as discarding them, since nothing can take them back.
  */
 
 #include <dos.h>
+#include <errno.h>
 #include <string.h>
 #include "grtree.h"
 
@@ -21,6 +31,7 @@ static unsigned long boff;          /* the text window: offset, length */
 static unsigned blen;
 static unsigned long vsize;
 static const char *vpath;
+static int rderr;                   /* a read of the text failed */
 
 static void title(const char *kind, const char *state)
 {
@@ -43,10 +54,13 @@ static int vbyte(unsigned long off)
         boff = off > iosize / 4 ? (off - iosize / 4) & ~0x1FFUL : 0;
         blen = 0;
         if (dos_seek(vh, (long)boff, 0) < 0 ||
-            _dos_read(vh, iobuf, iosize, &blen))
+            x_read(vh, iobuf, iosize, &blen))
             blen = 0;
-        if (off >= boff + blen)
+        /* inside the file's length, so not its end: a failure */
+        if (off >= boff + blen) {
+            rderr = 1;
             return -1;
+        }
     }
     return ((uchar __far *)iobuf)[(unsigned)(off - boff)];
 }
@@ -115,7 +129,9 @@ static unsigned long prev_line(unsigned long off)
 
 #define TROWS 23
 
-/* Returns 'H' to change to the hex viewer, 0 to leave. */
+/* Returns 'H' to change to the hex viewer, 0 to leave.  A read
+ * failure ends the view: a page with lines missing would pass for the
+ * file. */
 static int view_text(void)
 {
     char size[24];
@@ -133,6 +149,10 @@ static int view_text(void)
                 off = text_line(off, row);
             else
                 scr_fill(row, 0, A_NORMAL, ' ', 80);
+        }
+        if (rderr) {
+            notify("Cannot read the file", dos_error());
+            return 0;
         }
         k = ch_up(key_get());
         switch (k) {
@@ -185,13 +205,16 @@ static int view_text(void)
 struct patch {
     unsigned long off;
     uchar val;
+    uchar orig;         /* what the file has there */
 };
 #pragma pack(__pop)
 
 static struct patch patches[MAXPATCH];      /* in order of offset */
 static int npatch;
 static uchar hpage[HPAGE];
-static unsigned hlen;
+static unsigned hlen;               /* bytes of the page that were read */
+static int herr;                    /* 1 none of it was, 2 not all */
+static int hpartial;                /* a failed save left changes in the file */
 static unsigned long htop, hpos;
 static int hfield, hnib, hedit;
 
@@ -210,13 +233,23 @@ static int patch_find(unsigned long off)
     return lo;
 }
 
+/* Reads the page at htop.  Bytes of the file that the read did not
+ * give are not in hpage, whatever it held before. */
 static void load_page(void)
 {
+    unsigned long left = vsize > htop ? vsize - htop : 0;
+    unsigned want = left > HPAGE ? HPAGE : (unsigned)left;
     int i;
 
     hlen = 0;
-    if (dos_seek(vh, (long)htop, 0) < 0 || _dos_read(vh, hpage, HPAGE, &hlen))
+    herr = 0;
+    if (want && (vh < 0 || dos_seek(vh, (long)htop, 0) < 0 ||
+                 x_read(vh, hpage, want, &hlen))) {
         hlen = 0;
+        herr = 1;
+    } else if (hlen < want) {
+        herr = 2;
+    }
     for (i = patch_find(htop); i < npatch && patches[i].off < htop + hlen; i++)
         hpage[(unsigned)(patches[i].off - htop)] = patches[i].val;
 }
@@ -225,22 +258,29 @@ static void hex_row(int r)
 {
     char line[81];
     unsigned long off = htop + (unsigned)r * 16;
-    unsigned i, n, v;
+    unsigned i, n, m, v;
 
     memset(line, ' ', 80);
     line[80] = 0;
+    /* m bytes of the file are in this row, and n of them were read */
+    m = off < vsize ? (vsize - off > 16 ? 16 : (unsigned)(vsize - off)) : 0;
     n = (unsigned)r * 16 < hlen ? hlen - (unsigned)r * 16 : 0;
-    if (n > 16)
-        n = 16;
-    if (n || (r == 0 && vsize == 0)) {
+    if (n > m)
+        n = m;
+    if (m || (r == 0 && vsize == 0)) {
         fmt_hex(off, 8, line + 2);
         line[10] = ' ';
     }
-    for (i = 0; i < n; i++) {
-        v = hpage[(unsigned)r * 16 + i];
-        fmt_hex(v, 2, line + HEXCOL + i * 3);
-        line[HEXCOL + i * 3 + 2] = (char)(i == 7 && n > 8 ? '-' : ' ');
-        line[ASCCOL + i] = (char)(v < 32 ? '.' : v);
+    for (i = 0; i < m; i++) {
+        if (i < n) {
+            v = hpage[(unsigned)r * 16 + i];
+            fmt_hex(v, 2, line + HEXCOL + i * 3);
+            line[ASCCOL + i] = (char)(v < 32 ? '.' : v);
+        } else {
+            line[HEXCOL + i * 3] = line[HEXCOL + i * 3 + 1] = '?';
+            line[ASCCOL + i] = '?';
+        }
+        line[HEXCOL + i * 3 + 2] = (char)(i == 7 && m > 8 ? '-' : ' ');
     }
     scr_put(1 + r, 0, A_NORMAL, line, 80);
     /* the byte at the cursor, in both columns */
@@ -263,51 +303,97 @@ static void hex_menu(void)
         scr_menu(24, " ~E~dit   ~G~o to offset   ~T~ext   ~ESC~ leave");
 }
 
-/* Writes the changes to the file.  A failure keeps them all, so the
- * save can be tried again. */
-static int hex_save(void)
+/* Writes the changes numbered below lim to the file, in runs of
+ * neighbouring bytes: the new bytes, or with `back` the bytes they
+ * replaced.  0, or -1 with *end the number of the change after the run
+ * that was not written. */
+static int write_runs(int h, int lim, int back, int *end)
 {
     uchar run[32];
-    int h, i, j;
-    unsigned n, w;
+    unsigned n;
+    int i, j;
+
+    for (i = 0; i < lim; i = j) {
+        n = 0;
+        j = i;
+        do {
+            run[n++] = back ? patches[j].orig : patches[j].val;
+            j++;
+        } while (j < lim && n < sizeof run &&
+                 patches[j].off == patches[j - 1].off + 1);
+        *end = j;
+        if (dos_seek(h, (long)patches[i].off, 0) < 0 || x_write(h, run, n))
+            return -1;
+    }
+    return 0;
+}
+
+/* Writes the changes to the file.  1: saved.  0: not saved, and the
+ * changes are kept to try again; the file is as it was, unless
+ * hpartial says it holds part of them.  -1: saved, but the file could
+ * not be opened again to go on. */
+static int hex_save(void)
+{
+    const char *err;
+    int h, end, undone;
 
     if (!npatch)
         return 1;
-    if (_dos_open(vpath, 1, &h)) {
-        notify("Cannot open the file for writing", dos_error());
+    if (x_open(vpath, 2, &h)) {
+        notify("Cannot open the file for writing; nothing is saved", dos_error());
         return 0;
     }
-    for (i = 0; i < npatch; i = j) {
-        n = 0;
-        j = i;
-        do
-            run[n++] = patches[j++].val;
-        while (j < npatch && n < sizeof run &&
-               patches[j].off == patches[j - 1].off + 1);
-        if (dos_seek(h, (long)patches[i].off, 0) < 0 ||
-            _dos_write(h, run, n, &w) || w != n) {
-            notify("Cannot write the file; the changes are not all saved",
-                   dos_error());
-            _dos_close(h);
-            return 0;
+    if (write_runs(h, npatch, 0, &end)) {
+        err = dos_error();
+        /* Put back what was written: the runs up to the one that
+         * failed, of which a part may be in the file.  After an
+         * earlier save that could not be undone, any of them may be. */
+        undone = write_runs(h, hpartial ? npatch : end, 1, &end) == 0;
+        if (x_close(h))
+            undone = 0;
+        if (undone) {
+            hpartial = 0;
+            notify("Cannot write the file; it is as it was before the save", err);
+        } else {
+            hpartial = 1;
+            notify("Cannot write the file, nor put back what was written",
+                   "The file now holds part of the changes");
         }
+        return 0;
     }
-    if (_dos_close(h)) {
-        notify("Cannot write the file", dos_error());
+    if (x_close(h)) {
+        hpartial = 1;
+        notify("Cannot finish writing the file", "It may hold part of the changes");
         return 0;
     }
     npatch = 0;
+    hpartial = 0;
     /* Read what is on the disk now.  A handle opened before the write
      * need not show it: DOSBox-X keeps each handle of a host file its
      * own buffer. */
     _dos_close(vh);
-    if (_dos_open(vpath, 0, &vh))
-        vh = -1;
     blen = 0;
+    if (x_open(vpath, 0, &vh)) {
+        vh = -1;
+        notify("The changes are saved, but the file cannot be opened again",
+               dos_error());
+        return -1;
+    }
     return 1;
 }
 
-/* Changes the byte at the cursor.  0 if the table is full. */
+/* Whether the byte at the cursor was read, and so can be changed. */
+static int can_edit(void)
+{
+    if (hpos >= htop && hpos - htop < hlen)
+        return 1;
+    notify("This byte could not be read from the file",
+           "A byte that is not shown cannot be changed");
+    return 0;
+}
+
+/* Changes the byte at the cursor, which was read.  0 if the table is
+ * full. */
 static int set_byte(unsigned v)
 {
     int i = patch_find(hpos);
@@ -319,6 +405,8 @@ static int set_byte(unsigned v)
         }
         memmove(&patches[i + 1], &patches[i], (npatch - i) * sizeof(struct patch));
         patches[i].off = hpos;
+        /* no change was there, so the page has the file's own byte */
+        patches[i].orig = hpage[(unsigned)(hpos - htop)];
         npatch++;
     }
     patches[i].val = (uchar)v;
@@ -357,7 +445,7 @@ static int view_hex(int edit)
 {
     char buf[INPUTMAX + 1];
     unsigned long last = vsize ? vsize - 1 : 0, was = hpos, to;
-    int full = 1, k, d, r;
+    int full = 1, load = 1, k, d, r;
 
     scr_clear();
     hedit = edit && start_edit();
@@ -366,10 +454,19 @@ static int view_hex(int edit)
             htop = hpos & ~15UL;
             if (htop >= (unsigned long)(HPAGE - 16) && hpos > was)
                 htop -= HPAGE - 16;
+            load = 1;
+        }
+        if (load) {
+            load_page();
+            load = 0;
             full = 1;
+            if (herr == 1)
+                notify("Cannot read this part of the file", dos_error());
+            else if (herr)
+                notify("Cannot read all of this part of the file",
+                       "The bytes shown as ?? were not read");
         }
         if (full) {
-            load_page();
             for (r = 0; r < HROWS; r++)
                 hex_row(r);
             hex_menu();
@@ -380,7 +477,8 @@ static int view_hex(int edit)
         strcat(buf, " of ");
         fmt_hex(vsize, 8, buf + 15);
         if (hedit)
-            strcat(buf, npatch ? "  EDIT, not saved" : "  EDIT");
+            strcat(buf, !npatch ? "  EDIT" :
+                        hpartial ? "  EDIT, partly saved" : "  EDIT, not saved");
         title("Hex:", buf);
         if (hedit)
             scr_cursor(1 + (int)((hpos - htop) / 16),
@@ -432,19 +530,38 @@ static int view_hex(int edit)
                 hfield ^= 1;
                 hnib = 0;
             } else if (k == K_F2) {
-                hex_save();
-                full = 1;
+                if (hex_save() < 0)
+                    return 0;
+                load = 1;
             } else if (k == K_ESC) {
                 full = 1;
                 if (npatch) {
-                    k = ask("Save the changes to the file?", vpath,
-                            " ~Y~es   ~N~o, discard them   ~ESC~ go on editing",
-                            "YN");
-                    if (!k || (k == 'Y' && !hex_save()))
+                    /* a part in the file is not undone by forgetting
+                     * the changes, so that is not called discarding */
+                    if (hpartial)
+                        k = ask("The file holds part of the changes, which "
+                                "cannot be taken back", vpath,
+                                " ~Y~ try to save again   ~N~ leave the file "
+                                "as it is now   ~ESC~ go on editing", "YN");
+                    else
+                        k = ask("Save the changes to the file?", vpath,
+                                " ~Y~es   ~N~o, discard them   ~ESC~ go on editing",
+                                "YN");
+                    if (!k)
                         break;
+                    if (k == 'Y' && (r = hex_save()) <= 0) {
+                        if (r < 0)
+                            return 0;
+                        break;
+                    }
                     npatch = 0;
+                    hpartial = 0;
+                    load = 1;
                 }
                 hedit = 0;
+            } else if ((hfield ? k >= ' ' && k < 0x100 : hex_digit(k) >= 0) &&
+                       !can_edit()) {
+                full = 1;
             } else if (hfield) {
                 if (k >= ' ' && k < 0x100) {
                     if (set_byte((unsigned)k)) {
@@ -482,17 +599,26 @@ static int view_hex(int edit)
 
 void view_file(const char *path, int edit)
 {
+    long size;
     int m;
 
-    if (_dos_open(path, 0, &vh)) {
+    if (x_open(path, 0, &vh)) {
         notify("Cannot open the file", dos_error());
         return;
     }
-    vsize = (unsigned long)dos_seek(vh, 0L, 2);
+    size = dos_size(vh);
+    if (size < 0) {
+        notify("Cannot read the length of the file", dos_error());
+        _dos_close(vh);
+        return;
+    }
+    vsize = (unsigned long)size;
     vpath = path;
     boff = 0;
     blen = 0;
+    rderr = 0;
     npatch = 0;
+    hpartial = 0;
     htop = hpos = 0;
     m = edit ? 'H' : 'T';
     while (m) {

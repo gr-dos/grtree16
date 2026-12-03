@@ -16,10 +16,19 @@
 # One batch file runs every DOS-side step.  Step N's keystrokes are
 # KN.TXT, its exit status goes to RN.TXT, and its screens to SNx.TXT.
 #
+# Steps 40 and up make DOS calls fail, which no disk here does on its
+# own.  They run the test build, grtreef.exe (make build/grtreef.exe),
+# in which {FAULT name nth count} in the keystrokes makes the nth call
+# of that kind from then on fail, and the count - 1 calls after it
+# (src/dosx.c has the names).  Each of those steps has a directory of
+# its own, so that what is left on the disk shows what the failure did.
+# Steps 60 and up run the program with little memory, through hog.exe
+# (tests/hog.c).
+#
 # To add a test: add a step (its keys, its line in steps.bat) and the
 # checks for it below.
 #
-# Usage: tests/run.sh [path/to/grtree.exe]
+# Usage: tests/run.sh [grtree.exe [grtreef.exe [hog.exe]]]
 # Environment: DOSBOX (default dosbox-x), KEEP=1 to keep the work
 #              directory.
 
@@ -27,12 +36,16 @@ set -u
 
 top=$(cd "$(dirname "$0")/.." && pwd)
 exe=${1:-$top/grtree.exe}
+fexe=${2:-$top/build/grtreef.exe}
+hog=${3:-$top/build/hog.exe}
 DOSBOX=${DOSBOX:-dosbox-x}
 
 for t in "$DOSBOX" mformat mcopy mattrib mdir mmd; do
     command -v "$t" >/dev/null || { echo "$t not found" >&2; exit 2; }
 done
-[ -f "$exe" ] || { echo "$exe not found" >&2; exit 2; }
+for f in "$exe" "$fexe" "$hog"; do
+    [ -f "$f" ] || { echo "$f not found" >&2; exit 2; }
+done
 
 work=$(mktemp -d "${TMPDIR:-/tmp}/dosgrtree.XXXXXX")
 pass=0
@@ -48,6 +61,8 @@ export LC_ALL TZ
 cd "$work" || exit 2
 mkdir c c/T c/T/SUB c/T/OTHER c/GAMES c/DEST c/BIG c/V c/WIDE c/X
 cp "$exe" c/grtree.exe
+cp "$fexe" c/grtreef.exe
+cp "$hog" c/hog.exe
 
 printf 'hello\r\nworld\r\n' > c/T/ONE.TXT
 touch -d '2001-02-03 04:05:06' c/T/ONE.TXT
@@ -92,6 +107,35 @@ for f in X1 X2 X3; do
 done
 mcopy -i fd.img c/T/THREE.TXT ::HEX/R.DAT
 mattrib -i fd.img +r ::HEX/R.DAT
+
+# A directory for each step that replaces a file: SRC.TXT, the newer
+# file, goes onto OLD.TXT.  The cursor starts on OLD.TXT.  They are all
+# in Z, which is last in the root, where the steps above count rows.
+mkdir c/Z
+printf 'new contents\r\n' > new.txt
+touch -d '2002-03-04 05:06:08' new.txt
+printf 'old contents, which a failure must not lose\r\n' > old.txt
+for d in F1 F2 F3 M1 M2 M3 X1 X2; do
+    mkdir c/Z/$d
+    cp -p new.txt c/Z/$d/SRC.TXT
+    cp old.txt c/Z/$d/OLD.TXT
+done
+mmd -i fd.img ::F ::G
+mcopy -i fd.img old.txt ::F/OLD.TXT
+mcopy -i fd.img old.txt ::G/OLD.TXT
+mcopy -i fd.img old.txt ::KEEP.DAT
+mmd -i fd.img ::RO
+mcopy -i fd.img old.txt ::RO/RO.TXT
+mattrib -i fd.img +r ::RO/RO.TXT
+
+# files for the viewer's and the hex editor's failures
+awk 'BEGIN { for (i = 0; i < 1000; i++) printf "%c", 65 + i % 26 }' > hex.orig
+for d in H P1 P2 P3 P4; do
+    mkdir c/Z/$d
+    cp hex.orig c/Z/$d/P.DAT
+done
+mkdir c/Z/DEV
+cp new.txt c/Z/DEV/SRC.TXT
 
 cat > c/rc.bat <<'EOS'
 @echo off
@@ -278,6 +322,152 @@ EOS
 printf '@echo view %%1 >C:\\VIEWED.TXT\r\n' > c/VW.BAT
 printf '@echo edit %%1 >C:\\EDITED.TXT\r\n' > c/ED.BAT
 
+# --- a failed copy onto an existing file leaves it, and nothing else
+keys 40 <<'EOS'
+{ENTER}{DOWN}
+{FAULT creat 1}cOLD.TXT{ENTER}y{SNAP C:\S40A.TXT}{ESC}
+{FAULT read 1}cOLD.TXT{ENTER}y{SNAP C:\S40B.TXT}{ESC}
+{FAULT write 1}cOLD.TXT{ENTER}y{SNAP C:\S40C.TXT}{ESC}
+{FAULT close 1}cOLD.TXT{ENTER}y{SNAP C:\S40D.TXT}{ESC}
+{FAULT gettime 1}cOLD.TXT{ENTER}y{SNAP C:\S40E.TXT}{ESC}
+{FAULT settime 1}cOLD.TXT{ENTER}y{SNAP C:\S40F.TXT}{ESC}
+{FAULT getattr 1}cOLD.TXT{ENTER}y{SNAP C:\S40G.TXT}{ESC}
+{FAULT setattr 1}cOLD.TXT{ENTER}y{SNAP C:\S40H.TXT}{ESC}
+{FAULT open 2}cOLD.TXT{ENTER}y{SNAP C:\S40I.TXT}{ESC}
+{FAULT seek 3}cOLD.TXT{ENTER}y{SNAP C:\S40J.TXT}{ESC}
+{FAULT rename 1}cOLD.TXT{ENTER}y{SNAP C:\S40K.TXT}{ESC}
+{FAULT rename 2}cOLD.TXT{ENTER}y{SNAP C:\S40L.TXT}{ESC}
+{SNAP C:\S40M.TXT}
+EOS
+
+# --- when undoing a failed copy fails too: what is left, and where
+keys 41 <<'EOS'
+{ENTER}{DOWN}
+{FAULT write 1}{FAULT unlink 1}cOLD.TXT{ENTER}y{SNAP C:\S41A.TXT}{ESC}
+{SNAP C:\S41B.TXT}{ESC}{SNAP C:\S41C.TXT}
+{FAULT rename 2 2}cOLD.TXT{ENTER}y{SNAP C:\S41D.TXT}{ESC}
+{SNAP C:\S41E.TXT}{ESC}{SNAP C:\S41F.TXT}
+EOS
+
+# --- a copy that replaces, when the replaced file cannot be removed
+keys 42 <<'EOS'
+{ENTER}{DOWN}{FAULT unlink 1}cOLD.TXT{ENTER}y{SNAP C:\S42A.TXT}{ESC}
+{SNAP C:\S42B.TXT}
+EOS
+
+# --- a failed move on one drive leaves both files
+keys 43 <<'EOS'
+{ENTER}{DOWN}
+{FAULT getattr 1}mOLD.TXT{ENTER}y{SNAP C:\S43A.TXT}{ESC}
+{FAULT rename 1}mOLD.TXT{ENTER}y{SNAP C:\S43B.TXT}{ESC}
+{FAULT rename 2}mOLD.TXT{ENTER}y{SNAP C:\S43C.TXT}{ESC}
+{SNAP C:\S43D.TXT}
+EOS
+
+# --- and when the replaced file cannot be renamed back, it is kept
+keys 44 <<'EOS'
+{ENTER}{DOWN}{FAULT rename 2 2}mOLD.TXT{ENTER}y{SNAP C:\S44A.TXT}{ESC}
+{SNAP C:\S44B.TXT}{ESC}{SNAP C:\S44C.TXT}
+EOS
+
+# --- a move on one drive that replaces a file
+keys 45 <<'EOS'
+{ENTER}{DOWN}mOLD.TXT{ENTER}y{SNAP C:\S45A.TXT}
+EOS
+
+# --- a failed move to another drive leaves the source and the old file
+keys 46 <<'EOS'
+{ENTER}{DOWN}
+{FAULT settime 1}mA:\F\OLD.TXT{ENTER}y{SNAP C:\S46A.TXT}{ESC}
+{FAULT getattr 2}mA:\F\OLD.TXT{ENTER}y{SNAP C:\S46B.TXT}{ESC}
+{FAULT setattr 1}mA:\F\OLD.TXT{ENTER}y{SNAP C:\S46C.TXT}{ESC}
+{FAULT close 1}mA:\F\OLD.TXT{ENTER}y{SNAP C:\S46D.TXT}{ESC}
+{FAULT open 2}mA:\F\OLD.TXT{ENTER}y{SNAP C:\S46E.TXT}{ESC}
+{FAULT seek 3}mA:\F\OLD.TXT{ENTER}y{SNAP C:\S46F.TXT}{ESC}
+{FAULT rename 2}mA:\F\OLD.TXT{ENTER}y{SNAP C:\S46G.TXT}{ESC}
+{FAULT unlink 1}mA:\F\OLD.TXT{ENTER}y{SNAP C:\S46H.TXT}{ESC}
+{SNAP C:\S46I.TXT}
+EOS
+
+# --- a move to another drive that replaces a file
+keys 47 <<'EOS'
+{ENTER}{DOWN}mA:\G\OLD.TXT{ENTER}y{SNAP C:\S47A.TXT}
+EOS
+
+# --- a copy onto an existing file that fills the disk
+keys 48 <<'EOS'
+{ENTER}{DOWN}cA:\KEEP.DAT{ENTER}y{SNAP C:\S48A.TXT}{ESC}
+EOS
+
+# --- the viewer and the hex editor when the file cannot be read:
+# its length; the text; a page; half a page; and after a save
+keys 49 <<'EOS'
+{ENTER}
+{FAULT seek 1}v{SNAP C:\S49A.TXT}{ESC}{SNAP C:\S49B.TXT}
+{FAULT read 1}v{SNAP C:\S49C.TXT}{ESC}{SNAP C:\S49D.TXT}
+e{FAULT seek 1}{PGDN}{SNAP C:\S49E.TXT}{ESC}{SNAP C:\S49F.TXT}
+4{SNAP C:\S49G.TXT}{ESC}{TAB}z{SNAP C:\S49H.TXT}{ESC}{TAB}
+{HOME}{FAULT short 1}{PGDN}{SNAP C:\S49I.TXT}{ESC}
+{UP}{UP}{UP}{UP}{UP}{UP}{UP}{UP}{UP}{UP}4a{SNAP C:\S49J.TXT}
+{DOWN}f{SNAP C:\S49K.TXT}{ESC}
+{F2}{SNAP C:\S49L.TXT}{ESC}{ESC}
+e{TAB}Q{FAULT open 2}{F2}{SNAP C:\S49M.TXT}{ESC}{SNAP C:\S49N.TXT}
+EOS
+
+# --- a save that fails part way is undone; then discard, or save again
+keys 50 <<'EOS'
+{ENTER}e41{F5}100{ENTER}42{FAULT write 2}{F2}{SNAP C:\S50A.TXT}{ESC}
+{SNAP C:\S50B.TXT}{ESC}{SNAP C:\S50C.TXT}n{SNAP C:\S50D.TXT}{ESC}
+EOS
+keys 51 <<'EOS'
+{ENTER}e41{F5}100{ENTER}42{FAULT write 2}{F2}{ESC}
+{F2}{SNAP C:\S51A.TXT}{ESC}{ESC}
+EOS
+
+# --- a save that fails and cannot be undone: leave it, or save again
+keys 52 <<'EOS'
+{ENTER}e41{F5}100{ENTER}42{FAULT write 2 2}{F2}{SNAP C:\S52A.TXT}{ESC}
+{SNAP C:\S52B.TXT}{ESC}{SNAP C:\S52C.TXT}n{SNAP C:\S52D.TXT}{ESC}
+EOS
+keys 53 <<'EOS'
+{ENTER}e41{F5}100{ENTER}42{FAULT write 2 2}{F2}{ESC}
+{ESC}y{SNAP C:\S53A.TXT}{ESC}
+EOS
+
+# --- DOS device names are not destinations, nor names to give
+keys 54 <<'EOS'
+{ENTER}cNUL{ENTER}{SNAP C:\S54A.TXT}{ESC}
+ccon.txt{ENTER}{SNAP C:\S54B.TXT}{ESC}
+c\DEST\LPT1{ENTER}{SNAP C:\S54C.TXT}{ESC}
+mAUX{ENTER}{SNAP C:\S54D.TXT}{ESC}
+r{BS}{BS}{BS}{BS}{BS}{BS}{BS}prn{ENTER}{SNAP C:\S54E.TXT}{ESC}
+{ENTER}mCOM1{ENTER}{SNAP C:\S54F.TXT}{ESC}
+EOS
+
+# --- a read-only file is copied, and its copy is read-only
+keys 55 <<'EOS'
+{ENTER}cRO2.TXT{ENTER}{SNAP C:\S55A.TXT}
+EOS
+
+# --- little memory: a short file list and the 4 KB buffer, used, and
+# taken again after a command; and enough for the whole list
+keys 61 <<'EOS'
+{F1}{SNAP C:\S61A.TXT}{ESC}{SNAP C:\S61B.TXT}
+{ENTER}{END}t{SNAP C:\S61C.TXT}
+xecho ran >C:\X61.TXT{ENTER}{ENTER}{SNAP C:\S61D.TXT}
+{F1}{SNAP C:\S61E.TXT}{ESC}
+EOS
+keys 62 <<'EOS'
+{F1}{SNAP C:\S62A.TXT}{ESC}{SNAP C:\S62B.TXT}
+EOS
+keys 63 <<'EOS'
+{ENTER}c\DEST\LOW.DAT{ENTER}{F1}{SNAP C:\S63A.TXT}{ESC}
+EOS
+# --- no memory to take back after a command
+keys 65 <<'EOS'
+{FAULT alloc 2}xecho ran >C:\X65.TXT{ENTER}{ENTER}{SNAP C:\S65A.TXT}
+EOS
+
 cat > c/steps.bat <<'EOS'
 @echo off
 grtree --version >o1.txt
@@ -341,6 +531,55 @@ set GRTREE_VIEW=C:\VW.BAT
 set GRTREE_EDIT=C:\ED.BAT
 grtree --keys=K31.TXT C:\X
 call rc 31
+set GRTREE_VIEW=
+set GRTREE_EDIT=
+grtreef --version >o39.txt
+grtreef --keys=K40.TXT C:\Z\F1
+call rc 40
+grtreef --keys=K41.TXT C:\Z\F2
+call rc 41
+grtreef --keys=K42.TXT C:\Z\F3
+call rc 42
+grtreef --keys=K43.TXT C:\Z\M1
+call rc 43
+grtreef --keys=K44.TXT C:\Z\M2
+call rc 44
+grtreef --keys=K45.TXT C:\Z\M3
+call rc 45
+grtreef --keys=K46.TXT C:\Z\X1
+call rc 46
+grtreef --keys=K47.TXT C:\Z\X2
+call rc 47
+grtreef --keys=K48.TXT C:\V
+call rc 48
+grtreef --keys=K49.TXT C:\Z\H
+call rc 49
+grtreef --keys=K50.TXT C:\Z\P1
+call rc 50
+grtreef --keys=K51.TXT C:\Z\P2
+call rc 51
+grtreef --keys=K52.TXT C:\Z\P3
+call rc 52
+grtreef --keys=K53.TXT C:\Z\P4
+call rc 53
+grtree --keys=K54.TXT C:\Z\DEV
+call rc 54
+grtree --keys=K55.TXT A:\RO
+call rc 55
+hog 100 C:\GRTREE.EXE --keys=K61.TXT C:\BIG >o60.txt
+call rc 60
+hog 300 C:\GRTREE.EXE --keys=K61.TXT C:\BIG
+call rc 61
+hog 1400 C:\GRTREE.EXE --keys=K62.TXT C:\BIG
+call rc 62
+hog 300 C:\GRTREE.EXE --keys=K63.TXT C:\V
+call rc 63
+set GRTREE_FAULT=alloc 2
+grtreef --keys=K10.TXT >o64.txt
+call rc 64
+set GRTREE_FAULT=
+grtreef --keys=K65.TXT C:\X
+call rc 65
 EOS
 
 SDL_VIDEODRIVER=dummy SDL_AUDIODRIVER=dummy timeout 600 \
@@ -708,6 +947,267 @@ check "step 31: GRTREE_VIEW ran on the file" grep -q "view A.TXT" c/VIEWED.TXT
 check "step 31: GRTREE_EDIT ran on the file" grep -q "edit A.TXT" c/EDITED.TXT
 has 31A 'FILE  Attrib'
 has 31A 'Path: C:\X'
+
+# ------------------------------------------------------------------
+# failures (the test build)
+
+# no_temp DIR...: no ~GRTnnn.$$$ file is left in the host directories
+no_temp() {
+    for d in "$@"; do
+        if ls "$d" | grep -q '^~GRT'; then
+            not_ok "$d: a temporary file is left"
+            ls "$d" | sed 's/^/    /'
+            return
+        fi
+    done
+    ok
+}
+# fd_same FILE HOSTFILE: the file on the floppy has those contents
+fd_same() {
+    mcopy -n -i fd.img "::$1" fd.cmp 2>/dev/null && cmp -s fd.cmp "$2"
+    r=$?
+    rm -f fd.cmp
+    return $r
+}
+fd_no_temp() {
+    if mdir -i fd.img -a -b "::$1" 2>/dev/null | grep -q '~GRT'; then
+        not_ok "A:$1: a temporary file is left"
+    else
+        ok
+    fi
+}
+
+check "step 39: the test build says what it is" \
+    grep -q "^grtree (dos-grtree16) $(cat "$top/VERSION") with fault injection" c/O39.TXT
+
+# F1: a copy onto an existing file that fails
+rc 40 0
+for x in A B C D E F G H I J K L; do
+    has 40$x 'Cannot copy SRC.TXT'
+done
+has 40A 'Access denied'
+has 40B 'The source cannot be read'
+has 40C 'Access denied'
+has 40D 'The copy cannot be completed'
+has 40E 'The date and time cannot be copied'
+has 40F 'The date and time cannot be copied'
+has 40G 'The attributes cannot be copied'
+has 40H 'The attributes cannot be copied'
+has 40I 'The copy cannot be checked'
+has 40J 'The copy cannot be checked'
+has 40K 'The existing file cannot be set aside'
+has 40L 'Access denied'
+figure 40M Directory Files 2
+check "step 40: the existing file survived every failure" cmp -s old.txt c/Z/F1/OLD.TXT
+check "step 40: so did the source" cmp -s new.txt c/Z/F1/SRC.TXT
+no_temp c/Z/F1
+
+rc 41 0
+has 41A 'This file could not be removed and is left on the disk:'
+has 41A 'C:\Z\F2\~GRT000.$$$'
+has 41B 'Cannot copy SRC.TXT'
+order 41C 'OLD.TXT' 'SRC.TXT' '~GRT000.$$$'
+figure 41C Directory Files 3
+has 41D 'The existing file could not be put back. It is kept as:'
+has 41D 'C:\Z\F2\~GRT002.$$$'
+has 41E 'Cannot copy SRC.TXT'
+hasnt 41F 'OLD.TXT'
+has 41F '~GRT002.$$$'
+check "step 41: the file that could not be put back is kept, whole" \
+    cmp -s old.txt 'c/Z/F2/~GRT002.$$$'
+check "step 41: the unfinished copy that could not be removed is there" \
+    test -f 'c/Z/F2/~GRT000.$$$' -a ! -e 'c/Z/F2/~GRT001.$$$' -a ! -e c/Z/F2/OLD.TXT
+check "step 41: the source is untouched" cmp -s new.txt c/Z/F2/SRC.TXT
+
+rc 42 0
+has 42A 'Done, but the file that was replaced is left as:'
+has 42A 'C:\Z\F3\~GRT001.$$$'
+has 42B '~GRT001.$$$'
+check "step 42: the copy replaced the file" cmp -s new.txt c/Z/F3/OLD.TXT
+check "step 42: the replaced file is kept" cmp -s old.txt 'c/Z/F3/~GRT001.$$$'
+
+# F2: a move on one drive that fails
+rc 43 0
+for x in A B C; do
+    has 43$x 'Cannot move SRC.TXT'
+done
+has 43A 'The source cannot be read'
+has 43B 'The existing file cannot be set aside'
+has 43C 'Access denied'
+order 43D 'OLD.TXT' 'SRC.TXT'
+figure 43D Directory Files 2
+check "step 43: the destination survived the failed rename" cmp -s old.txt c/Z/M1/OLD.TXT
+check "step 43: so did the source" cmp -s new.txt c/Z/M1/SRC.TXT
+no_temp c/Z/M1
+
+rc 44 0
+has 44A 'The existing file could not be put back. It is kept as:'
+has 44A 'C:\Z\M2\~GRT000.$$$'
+has 44B 'Cannot move SRC.TXT'
+order 44C 'SRC.TXT' '~GRT000.$$$'
+check "step 44: the destination is kept under its temporary name" \
+    cmp -s old.txt 'c/Z/M2/~GRT000.$$$'
+check "step 44: the source is where it was" cmp -s new.txt c/Z/M2/SRC.TXT
+
+rc 45 0
+hasnt 45A 'SRC.TXT'
+figure 45A Directory Files 1
+check "step 45: the move replaced the file" cmp -s new.txt c/Z/M3/OLD.TXT
+check "step 45: the source is gone" test ! -e c/Z/M3/SRC.TXT
+no_temp c/Z/M3
+
+# F3: a move to another drive that fails
+rc 46 0
+for x in A B C D E F G H; do
+    has 46$x 'Cannot move SRC.TXT'
+done
+has 46A 'The date and time cannot be copied'
+has 46B 'The attributes cannot be copied'
+has 46C 'The attributes cannot be copied'
+has 46D 'The copy cannot be completed'
+has 46E 'The copy cannot be checked'
+has 46F 'The copy cannot be checked'
+has 46G 'Access denied'
+has 46H 'The source cannot be deleted'
+has 46I 'SRC.TXT'
+figure 46I Directory Files 2
+check "step 46: the source is kept after every failure" cmp -s new.txt c/Z/X1/SRC.TXT
+check "step 46: the file on the other drive survived" fd_same F/OLD.TXT old.txt
+fd_no_temp F
+
+rc 47 0
+hasnt 47A 'SRC.TXT'
+check "step 47: the move replaced the file on the other drive" fd_same G/OLD.TXT new.txt
+check "step 47: with the source's date and time" sh -c '
+    mdir -i fd.img ::G/OLD.TXT | grep -q "2002-03-04  *5:06"'
+check "step 47: the source is gone" test ! -e c/Z/X2/SRC.TXT
+fd_no_temp G
+
+# F1: the disk fills while a file is replaced
+rc 48 0
+has 48A 'Cannot copy FULL.DAT'
+has 48A 'The disk is full'
+check "step 48: the existing file survived the full disk" fd_same KEEP.DAT old.txt
+fd_no_temp ""
+
+# F4, F5: the viewer and the hex editor
+rc 49 0
+has 49A 'Cannot read the length of the file'
+has 49B 'FILE  Attrib'
+has 49C 'Cannot read the file'
+has 49D 'FILE  Attrib'
+has 49E 'Cannot read this part of the file'
+has 49F '00000010  ?? ?? ?? ?? ?? ?? ?? ??-?? ?? ?? ?? ?? ?? ?? ??   ????????????????'
+hasnt 49F 'ABCDEF'
+has 49G 'This byte could not be read from the file'
+has 49H 'This byte could not be read from the file'
+hasnt 49H 'not saved'
+has 49I 'Cannot read all of this part of the file'
+has 49J '000000B0  4A 56 57 58 59 5A 41 42-?? ?? ?? ?? ?? ?? ?? ??   JVWXYZAB????????'
+has 49J 'EDIT, not saved'
+has 49K 'This byte could not be read from the file'
+hasnt 49L '??'
+hasnt 49L 'not saved'
+has 49L '000000B0  4A 56 57 58 59 5A 41 42-43 44'
+has 49M 'The changes are saved, but the file cannot be opened again'
+has 49N 'FILE  Attrib'
+cp hex.orig hex.want
+printf 'J' | dd of=hex.want bs=1 seek=176 conv=notrunc 2>/dev/null
+printf 'Q' | dd of=hex.want bs=1 conv=notrunc 2>/dev/null
+check "step 49: only the bytes that were read and changed are changed" \
+    cmp hex.want c/Z/H/P.DAT
+
+# F6: a save that fails part way
+rc 50 0
+has 50A 'Cannot write the file; it is as it was before the save'
+has 50B 'EDIT, not saved'
+has 50C 'Save the changes to the file?'
+hasnt 50D 'EDIT'
+has 50D '00000100  57 58 59'
+check "step 50: the bytes written before the failure were put back" \
+    cmp hex.orig c/Z/P1/P.DAT
+rc 51 0
+hasnt 51A 'not saved'
+has 51A '00000100  42 58 59'
+cp hex.orig hex.both
+printf 'A' | dd of=hex.both bs=1 conv=notrunc 2>/dev/null
+printf 'B' | dd of=hex.both bs=1 seek=256 conv=notrunc 2>/dev/null
+check "step 51: saving again after the failure saves every change" \
+    cmp hex.both c/Z/P2/P.DAT
+
+rc 52 0
+has 52A 'Cannot write the file, nor put back what was written'
+has 52A 'The file now holds part of the changes'
+has 52B 'EDIT, partly saved'
+has 52C 'The file holds part of the changes, which cannot be taken back'
+has 52C 'leave the file as it is now'
+hasnt 52C 'discard'
+hasnt 52D 'EDIT'
+has 52D '00000100  57 58 59'
+cp hex.orig hex.part
+printf 'A' | dd of=hex.part bs=1 conv=notrunc 2>/dev/null
+check "step 52: the file has the part that was written, as the display said" \
+    cmp hex.part c/Z/P3/P.DAT
+rc 53 0
+hasnt 53A 'EDIT'
+has 53A '00000100  42 58 59'
+check "step 53: saving again completes the changes" cmp hex.both c/Z/P4/P.DAT
+
+# F7: devices
+rc 54 0
+for x in A B C; do
+    has 54$x 'Cannot copy SRC.TXT'
+    has 54$x 'The destination is a DOS device, not a file'
+done
+has 54D 'The destination is a DOS device, not a file'
+has 54E 'That is the name of a DOS device'
+has 54F 'That is the name of a DOS device'
+check "step 54: nothing was written or renamed" sh -c '
+    [ "$(ls c/Z/DEV)" = SRC.TXT ] && [ -z "$(ls c/DEST | grep -i lpt)" ]'
+
+# a read-only source, whose copy is renamed into place read-only
+rc 55 0
+hasnt 55A 'Cannot'
+figure 55A Directory Files 2
+check "step 55: a read-only file is copied whole" fd_same RO/RO2.TXT old.txt
+attr_is RO/RO2.TXT AR
+fd_no_temp RO
+
+# F8: little memory.  The capacity the help screen gives is the one
+# the directory is cut short at.
+mem_files() {
+    screen "$1" | sed -n 's/.*file window holds \([0-9,]*\) files.*/\1/p'
+}
+# step 60 has step 61's arguments, so its status 1 is for the memory
+rc 60 1
+expect 60 < /dev/null
+rc 61 0
+n=$(mem_files 61A)
+has 61A 'the copy buffer is 4 KB.'
+check "step 61: the file list is shorter with little memory ($n files)" sh -c '
+    n=$(echo "$1" | tr -d ,); [ -n "$n" ] && [ "$n" -ge 50 ] && [ "$n" -lt 2000 ]' sh "$n"
+figure 61B Directory Files "$n+"
+has 61B 'More files than fit'
+figure 61C Tagged Files 1
+check "step 61: a command ran with that memory" grep -q ran c/X61.TXT
+figure 61D Directory Files "$n+"
+has 61D 'Path: C:\BIG'
+check "step 61: the same memory was taken again after the command" sh -c '
+    [ -n "$1" ] && [ "$1" = "$2" ]' sh "$n" "$(mem_files 61E)"
+has 61E 'the copy buffer is 4 KB.'
+rc 62 0
+has 62A 'the file window holds 2,000 files; the copy buffer is 16 KB.'
+figure 62B Directory Files 2,000+
+rc 63 0
+has 63A 'the copy buffer is 4 KB.'
+check "step 63: a copy through the 4 KB buffer is whole" cmp -s c/V/BIN.DAT c/DEST/LOW.DAT
+rc 64 1
+expect 64 <<'EOS'
+memory released
+EOS
+rc 65 2
+check "step 65: the command ran before memory ran out" grep -q ran c/X65.TXT
+check "step 65: the program ended there" test ! -e c/S65A.TXT
 
 # ------------------------------------------------------------------
 

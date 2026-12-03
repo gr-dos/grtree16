@@ -140,6 +140,26 @@ static void test_valid_name(void)
        ch_up('1') == '1' && ch_up(0xE0) == 0xE0);
 }
 
+static void test_device_name(void)
+{
+    static const char *const yes[] = {
+        "CON", "con", "PRN", "AUX", "NUL", "CLOCK$", "COM1", "COM4", "COM9",
+        "LPT1", "LPT3", "LPT9", "NUL.TXT", "con.dat", "Aux.", "LPT1.DAT",
+        "NUL:", "CON  ", "COM2 .X"
+    };
+    static const char *const no[] = {
+        "", "CONS", "CO", "NULL", "NUL1", "COM", "COM0", "COM10", "LPT",
+        "LPT0", "LPTA", "CLOCK", "XCON", "FILE.CON", "A.NUL", "CONFIG.SYS",
+        "PRINTER.TXT", "AUXILIARY", "12345678.NUL"
+    };
+    unsigned i;
+
+    for (i = 0; i < sizeof yes / sizeof yes[0]; i++)
+        OK(device_name(yes[i]));
+    for (i = 0; i < sizeof no / sizeof no[0]; i++)
+        OK(!device_name(no[i]));
+}
+
 int main(void)
 {
     test_wild();
@@ -147,6 +167,7 @@ int main(void)
     test_parse_hex();
     test_parse_attr();
     test_valid_name();
+    test_device_name();
     printf("%d passed, %d failed\n", pass, fail);
     return fail != 0;
 }

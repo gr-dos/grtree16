@@ -60,4 +60,9 @@ int parse_attr(const char *s, unsigned *set, unsigned *clear);
  * blank. */
 int valid_name(const char *s);
 
+/* Whether DOS takes the file name, without its directory, as a
+ * device whatever directory or extension it is given with: CON, PRN,
+ * AUX, NUL, CLOCK$, COM1 to COM9 and LPT1 to LPT9, as in NUL.TXT. */
+int device_name(const char *s);
+
 #endif

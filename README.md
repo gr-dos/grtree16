@@ -102,10 +102,27 @@ Nothing is destroyed without a question:
 
 - Deleting asks first, and asks again for a read-only file.
 - Copying or moving onto an existing file asks whether to replace it
-  (Yes, No, All, or Esc to stop); a read-only file is never replaced,
-  and a file is never copied onto itself.
-- A copy that fails part way, for example on a full disk, removes what
-  it wrote, so no cut-short file is left.
+  (Yes, No, All, or Esc to stop); a read-only file is never replaced.
+- A file is never copied or moved onto itself, also when the
+  destination is the same file under another name (`SUBST`, `JOIN`,
+  `ASSIGN`; DOS 3.0 and later, which has them). A DOS device (`NUL`,
+  `CON`, `PRN`, `AUX`, `COM1`, `LPT1` and so on, with any directory or
+  extension, as `NUL.TXT`) is refused as a destination and as a new
+  name.
+- A file being replaced stays as it is until its replacement is whole.
+  A copy is written to a temporary file in the destination directory,
+  `~GRTnnn.$$$`, given the source's time and attributes, and checked to
+  be the source's length once closed. Then the existing file is renamed
+  aside, also to a `~GRTnnn.$$$`, the new one is renamed into place,
+  and the old one is deleted. A move deletes its source only after all
+  of that, and a move on one drive sets the existing file aside in the
+  same way before renaming the source.
+- If any step fails, for example on a full disk, the steps before it
+  are undone: the unfinished copy is removed and the existing file is
+  renamed back. Should that fail too, GR-Tree says which
+  `~GRTnnn.$$$` file holds the old contents and leaves it on the disk.
+- Replacing a file therefore needs room for both the old and the new
+  one until the copy is complete.
 - A DOS error stops that one file with a message. With tagged files
   GR-Tree then asks whether to go on with the rest. Esc between files
   stops a tagged run.
@@ -132,6 +149,15 @@ overwrites: bytes are not inserted or removed, and the file's length
 does not change. Nothing reaches the file until you save with `F2`, or
 answer Yes when Esc asks; No discards the changes.
 
+A part of the file that DOS cannot read is shown as `??`, with a
+message, and those bytes cannot be changed. If a save fails after some
+bytes were written, GR-Tree writes back the bytes they replaced, so the
+file is as it was and the changes are still there to save again or
+discard. If that fails as well, the file holds part of the changes: the
+title says `partly saved`, and Esc then offers to try saving again or
+to leave the file as it now is, not to discard, since the bytes written
+cannot be taken back.
+
 Neither holds the file in memory, so files larger than conventional
 memory can be viewed and edited. Up to 800 changed bytes are held
 between saves; after that GR-Tree asks you to save before changing
@@ -146,7 +172,7 @@ in. Afterwards GR-Tree waits for a key, then shows the tree and the
 file window as they were, with the directory's files read again.
 
 While the command runs GR-Tree gives its file list and buffers back to
-DOS and keeps about 44 KB (its code, the tree and the stack), so the
+DOS and keeps about 49 KB (its code, the tree and the stack), so the
 program gets the rest of conventional memory. Directories the command
 made or removed appear in the tree after `F5` on their parent.
 
@@ -170,10 +196,10 @@ Without the variables `F3` and `F4` do what `V` and `E` do.
 - The file window holds one directory, up to 2,000 files (fewer if
   memory is short). A directory with more is shown as far as the list
   goes, with a `+` after the count; narrow it with `F`.
-- Memory: about 44 KB for the program, plus up to 46 KB for the file
+- Memory: about 49 KB for the program, plus up to 46 KB for the file
   list and 16 KB for the copy and view buffer, taken from DOS at the
   start. With less than 64 KB free the buffer is 4 KB and the list is
-  what fits.
+  what fits, down to 6 KB in all; `F1` shows what was given.
 - Paths are DOS's: 66 characters for a directory. Deeper directories
   are left out of the tree.
 - The display is written to directly. On an original CGA this shows
@@ -196,6 +222,7 @@ program; it also serves for unattended use.
   `{^C}` for Ctrl+C (any letter), and `{LB}` for a left brace.
 - `{SNAP file}` is not a key: it writes the text of the screen to the
   file, 25 lines.
+- `{FAULT name nth count}` is only in the test build (see Tests).
 
 For example, to delete every `.BAK` file in `C:\WORK`:
 
@@ -224,9 +251,10 @@ in the same change.
 
     make                         # fetches libc16 if needed, builds grtree.exe
     make LIBC16_ROOT=../libc16   # or use a built local libc16 checkout
-    make test                    # host unit tests, then DOSBox-X tests
+    make test                    # all of the three below
     make unit                    # host unit tests only
     make dostest                 # tests/run.sh under DOSBox-X only
+    make grdostest               # tests/grdos.sh on GR-DOS in QEMU only
     make clean
 
 Everything is built and tested on a Linux host. The build is
@@ -237,7 +265,8 @@ byte-identical `grtree.exe`, which CI checks.
 
 - **Host unit tests** (`tests/test_util.c`, a C99 compiler, `HOSTCC`):
   wildcard matching as DOS does it, the number, date and attribute
-  formats, and parsing of hex offsets, attribute changes and names.
+  formats, parsing of hex offsets, attribute changes and names, and
+  DOS device names.
 - **DOSBox-X** (`tests/run.sh`, `dosbox-x`, mtools): each step runs
   `grtree.exe` with a keystroke script, then the host checks the
   screens it saved and what happened to the disks: a host directory as
@@ -257,6 +286,46 @@ byte-identical `grtree.exe`, which CI checks.
   directory of 2,100 files and one of 520 subdirectories, both more
   than the lists hold; a copy that fills the floppy and leaves nothing
   behind; drives that do not exist; and the external viewer and editor.
+- **Failures** (also `tests/run.sh`): no disk in an emulator makes a
+  write, a close or a rename fail on demand, so these steps run a test
+  build, `build/grtreef.exe`, compiled with `-DFAULTS`. In it
+  `{FAULT name nth count}` in the keystrokes makes the nth DOS call of
+  that kind from then on fail, and the `count - 1` after it; the names
+  are `open creat read short write close seek rename unlink gettime
+  settime getattr setattr alloc` (`src/dosx.c`). `GRTREE_FAULT` in the
+  environment arms one before the program starts. The test build
+  prints `with fault injection` after its version and is not released.
+  Covered: a copy onto an existing file failing at each step (create,
+  read, write, close, time, attributes, the length check, setting the
+  old file aside, the rename into place) and on a full disk, with the
+  existing file and the source compared afterwards and no temporary
+  file left; a move on one drive whose rename fails; a move to another
+  drive failing at each step, including deleting the source; each of
+  those when undoing fails too, where the old contents must be in the
+  file the message names; the viewer when the length or the text cannot
+  be read; the hex editor on a page that is not read or half read,
+  where only read bytes may change; a save that fails after the first
+  write and is undone, then discarded or saved again; one that cannot
+  be undone, then left or saved again; and a file that cannot be opened
+  again after a save.
+- **Little memory** (also `tests/run.sh`): `build/hog.exe`
+  (`tests/hog.c`) takes all of DOS's memory but what `grtree.exe`
+  needs to load and a given amount more, then runs it. Covered: too
+  little, which ends with exit status 1; 12 KB, which gives the 4 KB
+  buffer and a list of about 300 files, with a directory of 2,100 cut
+  short there and marked, a file tagged, a command run and the same
+  memory taken again, and a 100 KB file copied whole; and 80 KB, which
+  gives the full list and the 16 KB buffer. With a fault: the second
+  block failing at the start, where the first must be given back, and
+  after a command.
+- **GR-DOS in QEMU** (`tests/grdos.sh`, `qemu-system-i386`, mtools):
+  DOSBox-X's DOS is its own and has no `SUBST`. This boots the GR-DOS
+  release pinned in `scripts/fetch-grdos` (checked by SHA-256) with a
+  second floppy holding `grtree.exe` and the files, and `SUBST E:
+  B:\T`. Covered, on that real kernel: copying and moving a file onto
+  itself through the other name, refused with the file whole; a copy
+  and a move between the two names of the one disk; replacing a file;
+  and DOS device names as destinations and new names.
 
       make dostest DOSBOX=$PWD/tests/dosbox-8086
 
@@ -267,8 +336,9 @@ byte-identical `grtree.exe`, which CI checks.
   critical error for its drives, so the empty-drive and write-protect
   cases are only on that list.
 
-`make dostest` needs `dosbox-x` and mtools on the host. Set `KEEP=1` to
-keep the work directory, `DOSBOX=` to use another emulator.
+`make dostest` needs `dosbox-x` and mtools on the host, `make
+grdostest` `qemu-system-i386`, mtools and `curl`. Set `KEEP=1` to keep
+the work directory, `DOSBOX=` or `QEMU=` to use another emulator.
 
 ## Releases
 
@@ -296,14 +366,17 @@ publishes a GitHub release with `grtree.exe`, `grtree.exe.sha256` and
 - `src/ops.c`: copy, move, delete, rename, attributes, directories and
   running programs
 - `src/view.c`: the text viewer and the hex viewer and editor
-- `src/dosx.c`: DOS calls libc16 has no function for, and the
-  critical-error handler
+- `src/dosx.c`: DOS calls libc16 has no function for, the
+  critical-error handler, and the test build's fault injection
 - `src/util.c`, `src/util.h`: wildcards, formats and parsing, which
   need no DOS
 - `src/grtree.h`: what the modules share
 - `tests/test_util.c`: host unit tests
 - `tests/run.sh`: DOS tests under DOSBox-X; `tests/dosbox-8086` runs
   DOSBox-X as an 8086
+- `tests/hog.c`: runs a program with little memory free, for the tests
+- `tests/grdos.sh`, `scripts/fetch-grdos`: tests on a GR-DOS kernel
+  booted in QEMU, and the GR-DOS release they use
 - `help/GRTREE.txt`: the `HELP GRTREE` topic for GR-DOS
 - `docs/HARDWARE.md`: the real-hardware checklist
 - `Makefile`, `scripts/fetch-libc16`: the build

@@ -102,7 +102,36 @@ void dos_setdrive(int d);
 /* Free space in KB; returns 0 for a drive that is invalid or not ready. */
 int  dos_diskfree(int d, unsigned long *kb);
 void dos_label(int d, char *buf);       /* 12 bytes */
+/* The new position, or -1 with errno set. */
 long dos_seek(int h, long off, int whence);
+/* The length of the open file, leaving it at its start; -1 on failure. */
+long dos_size(int h);
+/* File calls: 0, or -1 with errno set.  x_write fails, with ENOSPC, if
+ * not every byte was written; x_close closes the handle either way. */
+int  x_open(const char *path, unsigned mode, int *h);
+int  x_creat(const char *path, int *h);
+int  x_read(int h, void __far *buf, unsigned n, unsigned *got);
+int  x_write(int h, const void __far *buf, unsigned n);
+int  x_close(int h);
+int  x_rename(const char *from, const char *to);
+int  x_unlink(const char *path);
+int  x_getattr(const char *path, unsigned *a);
+int  x_setattr(const char *path, unsigned a);
+int  x_getftime(int h, unsigned *date, unsigned *time);
+int  x_setftime(int h, unsigned date, unsigned time);
+/* Whether the path opens as a character device. */
+int  is_device(const char *path);
+/* Whether two full paths name one file, also through SUBST, JOIN or
+ * ASSIGN: 1, 0, or -1 if DOS cannot say. */
+int  same_file(const char *a, const char *b);
+
+/* Fault injection, in the test build only (dosx.c). */
+enum {
+    F_OPEN, F_CREAT, F_READ, F_SHORT, F_WRITE, F_CLOSE, F_SEEK, F_RENAME,
+    F_UNLINK, F_GETTIME, F_SETTIME, F_GETATTR, F_SETATTR, F_ALLOC, F_COUNT
+};
+/* Arms "name [nth [count]]"; -1 if there is no fault of that name. */
+int  fault_arm(const char *spec);
 /* Why the last DOS call failed. */
 const char *dos_error(void);
 int  exists(const char *path);

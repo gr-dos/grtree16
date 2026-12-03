@@ -205,6 +205,13 @@ static int script_key(void)
             scr_snap(name + 5);
             continue;
         }
+#ifdef FAULTS
+        if (memcmp(name, "FAULT ", 6) == 0) {
+            if (fault_arm(name + 6) < 0)
+                die("unknown fault in the script: ", name);
+            continue;
+        }
+#endif
         if (name[0] == '^' && name[1] && !name[2]) {
             c = ch_up(name[1]);
             return c == 'M' ? K_CTRL_M : K_CTRL(c);

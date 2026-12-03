@@ -18,14 +18,21 @@ jobs:
           path: build/tools
           key: libc16-tools-ubuntu-24.04-${{ hashFiles('scripts/fetch-libc16') }}
 
-      - name: Install DOSBox-X and the FAT tools
+      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: build/grdos.img
+          key: grdos-${{ hashFiles('scripts/fetch-grdos') }}
+
+      - name: Install DOSBox-X, QEMU and the FAT tools
         run: |
           sudo apt-get update
-          sudo apt-get install -y dosbox-x mtools
+          sudo apt-get install -y dosbox-x mtools qemu-system-x86
 
       - name: Build
         run: make
 
+      # Host unit tests; DOSBox-X, with the fault-injection build and
+      # little memory; and GR-DOS booted in QEMU.
       - name: Test
         run: make test
 
