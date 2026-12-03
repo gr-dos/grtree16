@@ -669,7 +669,7 @@ the work directory, `DOSBOX=` or `QEMU=` to use another emulator.
 The version is the one line in `VERSION`, DOS style (0.01, 0.02, ...
 1.00), not semantic versioning; `grtree --version` prints
 
-    grtree (dos-grtree16) 0.01
+    grtree (dos-grtree16) 0.02
 
 When a PR that changes `VERSION` is merged to `main`, the release
 workflow builds and tests that merge commit, tags it `v<VERSION>` and
