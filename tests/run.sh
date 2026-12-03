@@ -261,6 +261,14 @@ truncate -s 12345678 c/Z/ZC/SZ/C.DAT
 truncate -s 100000000 c/Z/ZC/SZ/D.DAT
 truncate -s 1234567890 c/Z/ZC/SZ/E.DAT
 
+# for the editor's columns: a line of tabs that ends at column 65,544,
+# so its last characters are on both sides of 65,535, and one wider
+mkdir c/Z/ZC/EW
+awk 'BEGIN { for (i = 0; i < 8191; i++) printf "\t"; printf "0123456789ABCDEF\r\n"
+             for (i = 0; i < 9000; i++) printf "\t"; printf "END\r\nshort\r\n" }' > c/Z/ZC/EW/WIDE.TXT
+awk 'BEGIN { for (i = 0; i < 8191; i++) printf "\t"; printf "0123456X789ABCDEF\r\n"
+             for (i = 0; i < 9000; i++) printf "\t"; printf "END\r\nshort\r\n" }' > wide.want
+
 # for the room on the disk after an edit, on the floppy, whose
 # clusters are of 512 bytes: a text file of 500 bytes
 mmd -i fd.img ::AS
@@ -731,6 +739,15 @@ EOS
 keys 95 <<'EOS'
 {ENTER}{SNAP C:\S95A.TXT}{WAIT 6}{SNAP C:\S95B.TXT}
 EOS
+# --- the text editor past column 65,535: the cursor, the sideways
+# scroll, typing there, and the column kept from line to line
+keys 115 <<'EOS'
+{ENTER}e{END}{SNAP C:\S115A.TXT}
+{LEFT}{LEFT}{LEFT}{LEFT}{LEFT}{LEFT}{LEFT}{LEFT}{SNAP C:\S115B.TXT}{LEFT}{SNAP C:\S115C.TXT}
+X{SNAP C:\S115D.TXT}{END}{DOWN}{SNAP C:\S115E.TXT}{END}{SNAP C:\S115F.TXT}
+{DOWN}{SNAP C:\S115G.TXT}{UP}{SNAP C:\S115H.TXT}{UP}{SNAP C:\S115I.TXT}
+{HOME}{RIGHT}{SNAP C:\S115J.TXT}{F2}{ESC}
+EOS
 # --- the room on the disk after the text editor: a file grown past a
 # cluster, shrunk back under it, viewed and left unchanged, and saved
 # after a save that left the old file under another name
@@ -1080,6 +1097,8 @@ grtreef --keys=K107.TXT C:\Z\ZC\EH
 call rc 107
 grtree --keys=K96.TXT C:\Z\ZC\P\AAAAAAAA\BBBBBBBB\CCCCCCCC\DDDDDDDD\EEEEEEEE\FFFFFFFF
 call rc 96
+grtree --keys=K115.TXT C:\Z\ZC\EW
+call rc 115
 grtree --keys=K113.TXT A:\AP
 call rc 113
 grtree --keys=K112.TXT C:\Z\ZC\SZ
@@ -2257,6 +2276,41 @@ header 94B "^ Path: C:\\\\T {48}$today 12:00:0[0-9] pm ?\$"
 # not on the help screen, and back with the header
 hasnt 94C "$today"
 header 94D "^ Path: C:\\\\T {48}$today 12:00:0[0-9] pm ?\$"
+# The text editor past column 65,535
+rc 115 0
+row() {
+    if screen "$1" | sed -n "$(($2 + 1))p" | grep -Eq -e "$3"; then
+        ok
+    else
+        not_ok "screen $1: row $2 is not $3"
+        screen "$1" | sed 's/^/    | /'
+    fi
+}
+# the end of the first line, with its last characters in view
+has 115A 'Line 1  Col 65,545'
+row 115A 1 '^ {56}0123456789ABCDEF$'
+# across the boundary a column at a time
+has 115B 'Line 1  Col 65,537'
+has 115C 'Line 1  Col 65,536'
+row 115C 1 '^ {56}0123456789ABCDEF$'
+# typing there
+has 115D 'Line 1  Col 65,537  not saved'
+row 115D 1 '^ {56}0123456X789ABCDEF$'
+# down keeps the column: the tab stop at or before it
+has 115E 'Line 2  Col 65,545'
+# a wider line still
+has 115F 'Line 2  Col 72,004'
+row 115F 2 '^ {72}END$'
+# a short line brings the display back to the first column
+has 115G 'Line 3  Col 6'
+row 115G 3 '^short$'
+# and up goes back to the column that was kept
+has 115H 'Line 2  Col 72,004'
+row 115H 2 '^ {72}END$'
+has 115I 'Line 1  Col 65,546'
+has 115J 'Line 1  Col 9'
+check "step 115: the file has the one character more, and its tabs" cmp -s c/Z/ZC/EW/WIDE.TXT wide.want
+
 # The room on the disk after the text editor has saved.  The image is
 # as step 114 left it; before it and between, the file had a cluster
 # more or fewer.
