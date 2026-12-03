@@ -729,7 +729,7 @@ static void tag_wild(int on)
 static void view(int edit)
 {
     char path[PATHMAX + 16], name[13];
-    int r;
+    int r, text;
 
     if (!fcount)
         return;
@@ -738,10 +738,16 @@ static void view(int edit)
     header_gone();
     /* E: a text file in the text editor, any other in the hex editor */
     r = edit ? edit_file(path) : 0;
+    text = r > 0;
     if (!edit || r < 0)
         r = view_file(path, edit);
     /* a save changes the file's time, and its size if it is text */
     if (r) {
+        /* and with its size the room on the disk, as does a file a
+         * save left behind; the hex editor changes neither, and DOS
+         * is not asked after it or after a file that was not written */
+        if (text)
+            disk_stat();
         cache_drop(curpath, 0);
         if (r == 2) {
             cur_changed();
