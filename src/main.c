@@ -99,10 +99,13 @@ void disk_stat(void)
  * It is drawn with the header, and from then on, while the header is
  * on the screen, looked at whenever the keyboard is waited for
  * (key_idle) and before each key is taken, so it also goes on while a
- * key is held down and under a prompt.  DOS is asked for the time only
- * once a second's worth of timer ticks has gone by since the clock
- * last changed, then at each tick until it changes, and only the
- * characters that changed are written.
+ * key is held down and under a prompt.  DOS is asked for the time,
+ * three calls, only when clock_due (util.c) says so: a second's worth
+ * of timer ticks after the clock last changed, then at most once a
+ * tick, and twice a second if the time does not change, as when the
+ * clock has stopped or been set back.  Looking otherwise costs one
+ * read of the BIOS's tick count.  Only the characters that changed
+ * are written.
  */
 
 #define CLOCK_COL (79 - CLOCK_LEN)  /* one blank column after it */
@@ -110,6 +113,7 @@ void disk_stat(void)
 static char clock_text[CLOCK_LEN + 1];
 static int clock_on;                /* the header is on the screen */
 static unsigned clock_tick;         /* key_ticks at the last change */
+static unsigned clock_poll;         /* and when DOS was last asked */
 
 static void clock_draw(int all)
 {
@@ -117,6 +121,7 @@ static void clock_draw(int all)
     int i, changed = all;
 
     dos_clock(now);
+    clock_poll = key_ticks();
     for (i = 0; i < CLOCK_LEN; i++) {
         if (all || now[i] != clock_text[i]) {
             scr_fill(0, CLOCK_COL + i, A_TITLE, (uchar)now[i], 1);
@@ -125,13 +130,13 @@ static void clock_draw(int all)
     }
     if (changed) {
         memcpy(clock_text, now, sizeof now);
-        clock_tick = key_ticks();
+        clock_tick = clock_poll;
     }
 }
 
 static void clock_idle(void)
 {
-    if (clock_on && key_ticks() - clock_tick >= 18)
+    if (clock_on && clock_due(key_ticks(), clock_tick, clock_poll))
         clock_draw(0);
 }
 
