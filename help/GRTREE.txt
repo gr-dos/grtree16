@@ -82,6 +82,12 @@ Notes
   GRTREE_VIEW or GRTREE_EDIT is set to a program's name, F3 and F4
   run it on the file at the cursor, for example SET GRTREE_EDIT=TICO.
 
+  GRTREE is made for DOS on its own. While it waits for a key it
+  halts the processor until the next interrupt. Under a DOS
+  multitasker or in a virtual-8086 session this has not been tested,
+  and GRTREE may be slow to answer there or not work; if so, use a
+  file manager made for that environment.
+
 Exit status
   0 after quitting; 1 for a bad option or cache size, a path that is
   not a directory, or too little memory; 2 for a bad keystroke file.
