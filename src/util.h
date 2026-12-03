@@ -84,6 +84,15 @@ char *fmt_name(const char *name, unsigned attr, char *buf);
  * with a K after them (14 bytes).  Returns buf. */
 char *fmt_size(unsigned long v, unsigned width, char *buf);
 
+/* A file's size in the file list's eight columns, as XTreeGold 3.01
+ * shows it up to 99,999,999 bytes: "999,999", then "1234,567" with
+ * the one separator eight columns have room for, then "12345678".
+ * XTreeGold shows a larger size as "########"; here it is in units of
+ * 1024 with a K, "97,656K" and from 1,024,000,000 bytes "1000000K"
+ * (14 bytes).  Returns buf. */
+#define FSIZE_LEN 8
+char *fmt_fsize(unsigned long v, char *buf);
+
 /* Whether a byte with this value is not found in text: a control
  * character other than backspace, tab, line feed, form feed, carriage
  * return, the end-of-file mark (1Ah) and escape, which ANSI sequences
