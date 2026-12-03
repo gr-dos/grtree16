@@ -41,7 +41,11 @@ The exit code is 0 after a normal quit, 1 for a bad option, operand or
     rows 22-24   the commands for the window you are in, or a prompt
 
 The clock runs while GR-Tree waits for a key, in both windows and under
-a prompt, and only the characters that change are written. A path too
+a prompt, and only the characters that change are written. DOS is
+asked the time when the next second is due, at most once a timer tick,
+and twice a second while the time does not change (a clock that has
+stopped, or was set back); otherwise looking at the clock is one read
+of the BIOS's tick count. A path too
 long for the 51 columns before it keeps its drive and its end, as in
 `C:\...\DEEP\DIR`. The version is on the `F1` screen.
 
@@ -462,7 +466,10 @@ program; it also serves for unattended use.
   keys: they say which modifier keys are held from then on, for the
   command rows. They do not change the keys that follow: Ctrl+C is
   still `{^C}`.
-- `{FAULT name nth count}` is only in the test build (see Tests).
+- `{IDLE n}` is not a key: it looks for a key n times at once, up to
+  60000, without waiting, as a program that is kept busy does.
+- `{FAULT name nth count}` and `{CALLS name file}` are only in the
+  test build (see Tests).
 
 For example, to delete every `.BAK` file in `C:\WORK`:
 
@@ -532,7 +539,8 @@ byte-identical `grtree.exe`, which CI checks.
   `{FAULT name nth count}` in the keystrokes makes the nth DOS call of
   that kind from then on fail, and the `count - 1` after it; the names
   are `open creat read short write close seek rename unlink gettime
-  settime getattr setattr alloc lookup miss olddos find` (`src/dosx.c`). `GRTREE_FAULT` in the
+  settime getattr setattr alloc lookup miss olddos find lost clock`
+  (`src/dosx.c`). `GRTREE_FAULT` in the
   environment arms one before the program starts. The test build
   prints `with fault injection` after its version and is not released.
   Covered: a copy onto an existing file failing at each step (create,
@@ -576,7 +584,14 @@ byte-identical `grtree.exe`, which CI checks.
   keystrokes, the header before and after in the tree and in the file
   window, with the next day's date after midnight; the help screen
   without it; and a 63-character path, which stops a column short of
-  the clock.
+  the clock. When DOS is asked the time is a rule of three tick
+  counts, tested on the host: not within a second of a change, once a
+  tick while the second is due, every ninth tick after that, never
+  twice in a tick, across the wrap of the count. In the test build
+  `{FAULT clock 1 60000}` stops the clock at 1 January 1980 and
+  `{CALLS clock file}` writes how often it has been asked: 4 to 14
+  times in four seconds, and at most 3 times in 500 looks made at once
+  with `{IDLE 500}`.
 - **The file list's columns** (unit tests and `tests/run.sh`): on the
   floppy image, where attributes are real, a directory of ten files
   with short and full stems, short, full and no extensions, each
